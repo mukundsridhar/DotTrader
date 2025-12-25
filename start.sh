@@ -86,12 +86,42 @@ if [ ! -f "$PROJECT_DIR/dottrader.db" ]; then
     echo -e "${GREEN}Database initialized with VuManChu Cipher B strategy${NC}"
 fi
 
+# Check if Node.js is installed
+if ! command -v node &> /dev/null; then
+    echo -e "${RED}=========================================${NC}"
+    echo -e "${RED}   Node.js Not Found!${NC}"
+    echo -e "${RED}=========================================${NC}"
+    echo ""
+    echo -e "${YELLOW}Node.js is required to run the frontend.${NC}"
+    echo ""
+    echo -e "${BLUE}Please install Node.js from:${NC}"
+    echo -e "  ${GREEN}https://nodejs.org/${NC}"
+    echo ""
+    echo -e "${YELLOW}Recommended version: LTS (18.x or 20.x)${NC}"
+    echo ""
+    echo -e "${BLUE}After installation, run this script again:${NC}"
+    echo -e "  ./start.sh"
+    echo ""
+    echo -e "${YELLOW}=========================================${NC}"
+    echo -e "${YELLOW}Backend will start, but frontend will be skipped.${NC}"
+    echo -e "${YELLOW}Press any key to continue with backend only...${NC}"
+    echo -e "${YELLOW}Or press Ctrl+C to exit and install Node.js.${NC}"
+    echo -e "${YELLOW}=========================================${NC}"
+    read -n 1 -s
+    SKIP_FRONTEND=true
+else
+    echo -e "${GREEN}Node.js found: $(node --version)${NC}"
+fi
+
 # Check if frontend dependencies are installed
-if [ ! -d "$PROJECT_DIR/frontend/node_modules" ]; then
-    echo -e "${YELLOW}Frontend dependencies not found. Installing...${NC}"
-    cd "$PROJECT_DIR/frontend"
-    npm install
-    echo -e "${GREEN}Frontend dependencies installed${NC}"
+if [ "$SKIP_FRONTEND" != true ]; then
+    if [ ! -d "$PROJECT_DIR/frontend/node_modules" ]; then
+        echo -e "${YELLOW}Frontend dependencies not found. Installing...${NC}"
+        cd "$PROJECT_DIR/frontend"
+        npm install
+        cd "$PROJECT_DIR"
+        echo -e "${GREEN}Frontend dependencies installed${NC}"
+    fi
 fi
 
 echo ""
@@ -107,23 +137,36 @@ end tell" > /dev/null 2>&1
 # Wait a moment for backend to start
 sleep 2
 
-# Start frontend in a new terminal
-echo -e "${GREEN}Starting Frontend on http://localhost:5173${NC}"
-osascript -e "tell application \"Terminal\"
-    do script \"cd '$PROJECT_DIR/frontend' && npm run dev\"
-end tell" > /dev/null 2>&1
+# Start frontend in a new terminal (if Node.js is available)
+if [ "$SKIP_FRONTEND" != true ]; then
+    echo -e "${GREEN}Starting Frontend on http://localhost:5173${NC}"
+    osascript -e "tell application \"Terminal\"
+        do script \"cd '$PROJECT_DIR/frontend' && npm run dev\"
+    end tell" > /dev/null 2>&1
+fi
 
 echo ""
 echo -e "${GREEN}=========================================${NC}"
-echo -e "${GREEN}   DotTrader Started Successfully!${NC}"
+echo -e "${GREEN}   DotTrader Started!${NC}"
 echo -e "${GREEN}=========================================${NC}"
 echo ""
 echo -e "Backend API:       ${BLUE}http://localhost:8000${NC}"
 echo -e "API Documentation: ${BLUE}http://localhost:8000/docs${NC}"
-echo -e "Frontend App:      ${BLUE}http://localhost:5173${NC}"
+
+if [ "$SKIP_FRONTEND" != true ]; then
+    echo -e "Frontend App:      ${BLUE}http://localhost:5173${NC}"
+else
+    echo -e "Frontend App:      ${YELLOW}Not available (Node.js not installed)${NC}"
+    echo -e "                   ${YELLOW}Install from: https://nodejs.org/${NC}"
+fi
+
 echo ""
-echo -e "${YELLOW}The application will open in new terminal windows.${NC}"
-echo -e "${YELLOW}To stop the app, close those terminal windows or press Ctrl+C in each.${NC}"
+if [ "$SKIP_FRONTEND" != true ]; then
+    echo -e "${YELLOW}The application will open in new terminal windows.${NC}"
+else
+    echo -e "${YELLOW}Backend is running in a new Terminal window.${NC}"
+fi
+echo -e "${YELLOW}To stop the app, close the terminal windows or press Ctrl+C in each.${NC}"
 echo ""
 echo -e "${GREEN}Happy Trading! 📈${NC}"
 

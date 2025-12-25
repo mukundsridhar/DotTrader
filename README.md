@@ -15,23 +15,81 @@ An automated options trading system designed to run on Raspberry Pi, integrating
 - **Settings Management**: Edit all configuration via web interface (no manual .env editing needed)
 - **Raspberry Pi Ready**: Optimized for deployment on Raspberry Pi 4
 
+## Prerequisites
+
+Before running DotTrader, ensure you have the following installed:
+
+### Required:
+- **Python 3.9+**: Check with `python3 --version`
+  - macOS: Pre-installed or via Homebrew: `brew install python3`
+  - Linux/Raspberry Pi: `sudo apt install python3 python3-pip python3-venv`
+  - Windows: Download from [python.org](https://www.python.org/downloads/)
+
+- **Node.js 18+ and npm**: Check with `node --version` and `npm --version`
+  - **Download from: [https://nodejs.org/](https://nodejs.org/)**
+  - Choose the **LTS (Long Term Support)** version
+  - Installation includes npm automatically
+  - Required for the web interface (frontend)
+
+### Optional (for production deployment):
+- **Docker & Docker Compose**: For containerized deployment
+- **Nginx**: For reverse proxy on Raspberry Pi
+- **Git**: For cloning the repository
+
 ## Quick Start
 
 ### First Time Setup (5 minutes)
 
+Choose the startup script for your platform:
+
+**Option 1: Universal Script (Recommended for All Platforms)**
 ```bash
 # Navigate to the DotTrader directory
 cd DotTrader
 
-# Run the startup script (handles everything automatically)
+# Run the universal startup script
+./start_universal.sh
+```
+
+**Option 2: macOS-Specific Script**
+```bash
 ./start.sh
 ```
 
-The script will:
+The universal script will:
+- Detect your operating system (macOS, Linux, Raspberry Pi, Windows)
+- Check for Node.js installation (provides instructions if missing)
 - Create Python virtual environment
-- Install all dependencies (Python and Node.js)
+- Install all dependencies
 - Initialize database with VuManChu Cipher B strategy
-- Start backend and frontend in separate terminals
+- Start backend and frontend
+- Work in background mode on headless systems (SSH)
+
+### Platform-Specific Notes:
+
+**macOS**:
+- Opens backend and frontend in separate Terminal windows
+- If Node.js is missing, provides installation instructions
+
+**Linux/Raspberry Pi**:
+- Uses gnome-terminal or xterm if available
+- Falls back to background mode for SSH/headless access
+- Logs to `logs/backend.log` and `logs/frontend.log`
+- If Node.js is missing, provides installation instructions
+
+**Windows** (Git Bash/WSL):
+- Opens backend and frontend in separate cmd windows
+- If Node.js is missing, provides installation instructions
+
+### Stopping the Application
+
+```bash
+# If running in background mode (Linux/Raspberry Pi SSH):
+./stop.sh
+
+# If running in terminal windows:
+# Close the terminal windows or press Ctrl+C in each
+```
 
 ### Access the Application
 
@@ -83,7 +141,9 @@ DotTrader/
 ├── strategies/          # Trading strategies
 │   └── vumanchucipher_b.py  # VuManChu Cipher B strategy
 ├── deploy/             # Raspberry Pi deployment
-├── start.sh            # Easy startup script
+├── start_universal.sh  # Universal startup script (all platforms)
+├── start.sh            # macOS-specific startup script
+├── stop.sh             # Stop background processes
 └── .env                # Configuration (edit via web interface)
 ```
 
@@ -246,7 +306,25 @@ Strategy parameters can be adjusted via the Settings page under Strategy Configu
 
 ## Raspberry Pi Deployment
 
-For production deployment on Raspberry Pi:
+### Development/Testing on Raspberry Pi
+
+For development or testing on Raspberry Pi, use the universal startup script:
+
+```bash
+cd DotTrader
+./start_universal.sh
+```
+
+This script automatically:
+- Detects Raspberry Pi OS
+- Installs Node.js via apt if needed
+- Runs in background mode for SSH access
+- Creates log files in `logs/` directory
+- Can be stopped with `./stop.sh`
+
+### Production Deployment on Raspberry Pi
+
+For production deployment with auto-start on boot:
 
 ```bash
 # Navigate to the DotTrader directory
@@ -280,6 +358,10 @@ sudo journalctl -u dottrader -f
 # Access via browser
 http://raspberry-pi-ip
 ```
+
+**Choose the right approach:**
+- **Development/Testing**: `./start_universal.sh` (easy to start/stop, see live logs)
+- **Production**: `./deploy/deploy.sh` (auto-start, production-ready, nginx, systemd)
 
 ## API Documentation
 

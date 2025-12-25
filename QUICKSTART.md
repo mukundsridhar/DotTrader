@@ -1,5 +1,12 @@
 # DotTrader Quick Start Guide
 
+## Prerequisites
+
+Ensure you have installed:
+- **Python 3.9+**: `python3 --version`
+- **Node.js 18+**: `node --version`
+  - Download from: **[https://nodejs.org/](https://nodejs.org/)** (choose LTS version)
+
 ## First Time Setup (5 minutes)
 
 ### 1. Navigate to DotTrader
@@ -10,16 +17,31 @@ cd DotTrader
 ```
 
 ### 2. Run the Startup Script
+
+**Universal Script (Recommended - Works on All Platforms):**
+```bash
+./start_universal.sh
+```
+
+**OR macOS-Specific Script:**
 ```bash
 ./start.sh
 ```
 
 That's it! The script will automatically:
+- Detect your operating system
+- Check for Node.js (provides instructions if missing)
 - Create Python virtual environment
 - Install all dependencies
 - Initialize database with VuManChu Cipher B strategy
 - Start backend server
 - Start frontend application
+
+**Platform Behavior:**
+- **macOS**: Opens backend and frontend in separate Terminal windows
+- **Linux/Raspberry Pi**: Uses GUI terminal if available, otherwise background mode
+- **SSH/Headless**: Runs in background, logs to `logs/backend.log` and `logs/frontend.log`
+- **Windows**: Opens separate cmd windows (requires manual Node.js installation first)
 
 ## Access the Application
 
@@ -79,9 +101,14 @@ All strategy parameters can be adjusted in the Settings page.
 
 ## Stopping the Application
 
-To stop DotTrader:
+**If running in terminal windows:**
 - Close the terminal windows that opened
 - Or press `Ctrl+C` in each terminal
+
+**If running in background mode (SSH/headless):**
+```bash
+./stop.sh
+```
 
 ## Troubleshooting
 
@@ -96,7 +123,27 @@ lsof -ti:5173 | xargs kill -9  # Frontend
 ```bash
 # Delete database and start fresh
 rm dottrader.db
-./start.sh
+./start_universal.sh  # or ./start.sh on macOS
+```
+
+### Node.js Not Installed
+If the startup script indicates Node.js is missing:
+
+1. Download Node.js from: **[https://nodejs.org/](https://nodejs.org/)**
+2. Choose the **LTS (Long Term Support)** version
+3. Install using the downloaded installer
+4. Verify installation: `node --version` and `npm --version`
+5. Run the startup script again
+
+**Alternative (Linux/Raspberry Pi via apt):**
+```bash
+curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+**Alternative (macOS via Homebrew):**
+```bash
+brew install node
 ```
 
 ### Manual Start (if automatic doesn't work)

@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, NavLink } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import ControlPanel from './pages/ControlPanel'
 import Backtesting from './pages/Backtesting'
@@ -6,6 +6,13 @@ import Analytics from './pages/Analytics'
 import Settings from './pages/Settings'
 
 function App() {
+  // Function to determine active link styling
+  const getLinkClass = ({ isActive }) => {
+    return isActive
+      ? "border-indigo-500 text-gray-900 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
+      : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
+  }
+
   return (
     <Router>
       <div className="min-h-screen bg-gray-100">
@@ -18,21 +25,21 @@ function App() {
                   <h1 className="text-2xl font-bold text-indigo-600">DotTrader</h1>
                 </div>
                 <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
-                  <Link to="/" className="border-indigo-500 text-gray-900 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                  <NavLink to="/" end className={getLinkClass}>
                     Dashboard
-                  </Link>
-                  <Link to="/control" className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                  </NavLink>
+                  <NavLink to="/control" className={getLinkClass}>
                     Control Panel
-                  </Link>
-                  <Link to="/backtest" className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                  </NavLink>
+                  <NavLink to="/backtest" className={getLinkClass}>
                     Backtesting
-                  </Link>
-                  <Link to="/analytics" className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                  </NavLink>
+                  <NavLink to="/analytics" className={getLinkClass}>
                     Analytics
-                  </Link>
-                  <Link to="/settings" className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                  </NavLink>
+                  <NavLink to="/settings" className={getLinkClass}>
                     Settings
-                  </Link>
+                  </NavLink>
                 </div>
               </div>
             </div>
