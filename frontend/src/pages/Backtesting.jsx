@@ -6,7 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 function Backtesting() {
   const [formData, setFormData] = useState({
     symbol: 'AAPL',
-    strategy_name: 'Simple_Moving_Average_Crossover',
+    strategy_name: 'VuManChuCipher_B',
     start_date: '2023-01-01',
     end_date: '2024-01-01',
     initial_balance: 100000,
@@ -14,11 +14,6 @@ function Backtesting() {
   })
   
   const [backtestResult, setBacktestResult] = useState(null)
-
-  const { data: strategies = [] } = useQuery({
-    queryKey: ['strategies'],
-    queryFn: () => strategyAPI.getStrategies().then(res => res.data),
-  })
 
   const { data: pastResults = [] } = useQuery({
     queryKey: ['backtest-results'],
@@ -74,23 +69,10 @@ function Backtesting() {
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Strategy
               </label>
-              <select
-                name="strategy_name"
-                value={formData.strategy_name}
-                onChange={handleInputChange}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              >
-                {strategies.map((strategy) => (
-                  <option key={strategy.id} value={strategy.name}>
-                    {strategy.name}
-                  </option>
-                ))}
-                {strategies.length === 0 && (
-                  <option value="Simple_Moving_Average_Crossover">
-                    Simple_Moving_Average_Crossover
-                  </option>
-                )}
-              </select>
+              <div className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 bg-gray-50 text-gray-700 sm:text-sm">
+                VuManChu Cipher B Divergences
+              </div>
+              <p className="mt-1 text-xs text-gray-500">Strategy is fixed for this system</p>
             </div>
 
             <div>

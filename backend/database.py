@@ -46,12 +46,68 @@ async def get_db() -> AsyncSession:
 
 
 async def init_db():
-    """Initialize database tables."""
+    """Initialize database tables and default data."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    
+    # Add default VuManChu Cipher B strategy
+    await _add_default_strategy()
 
 
 async def close_db():
     """Close database connections."""
     await engine.dispose()
+
+
+async def _add_default_strategy():
+    """Add default VuManChu Cipher B strategy to database."""
+    from backend.models import StrategyConfig
+    from sqlalchemy import select
+    
+    async with AsyncSessionLocal() as session:
+        try:
+            # Check if strategy already exists
+            result = await session.execute(
+                select(StrategyConfig).where(StrategyConfig.name == "VuManChuCipher_B")
+            )
+            existing = result.scalar_one_or_none()
+            
+            if not existing:
+                # Create default strategy
+                strategy = StrategyConfig(
+                    name="VuManChuCipher_B",
+                    description="VuManChu Cipher B Divergences - Multi-indicator strategy with WaveTrend, RSI, MFI, and divergence detection",
+                    parameters={
+                        'wt_channel_len': 9,
+                        'wt_average_len': 12,
+                        'wt_ma_len': 3,
+                        'ob_level': 53,
+                        'ob_level2': 60,
+                        'ob_level3': 100,
+                        'os_level': -53,
+                        'os_level2': -60,
+                        'os_level3': -75,
+                        'wt_div_ob_level': 45,
+                        'wt_div_os_level': -65,
+                        'rsi_length': 14,
+                        'rsi_oversold': 30,
+                        'rsi_overbought': 60,
+                        'rsi_mfi_period': 60,
+                        'rsi_mfi_multiplier': 150,
+                        'stoch_length': 14,
+                        'stoch_rsi_length': 14,
+                        'stoch_k_smooth': 3,
+                        'stoch_d_smooth': 3,
+                        'tc_length': 10,
+                        'tc_fast_length': 23,
+                        'tc_slow_length': 50,
+                        'tc_factor': 0.5,
+                    },
+                    active=True
+                )
+                session.add(strategy)
+                await session.commit()
+        except Exception:
+            # If there's an error, just continue - strategy might already exist
+            pass
 

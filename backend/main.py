@@ -16,7 +16,8 @@ from backend.routers import (
     signals_router,
     strategy_router,
     trading_router,
-    backtest_router
+    backtest_router,
+    config_router
 )
 
 # Set up logging
@@ -64,6 +65,7 @@ app.include_router(signals_router)
 app.include_router(strategy_router)
 app.include_router(trading_router)
 app.include_router(backtest_router)
+app.include_router(config_router)
 
 
 @app.get("/")

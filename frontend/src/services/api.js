@@ -42,5 +42,13 @@ export const backtestAPI = {
   getResult: (id) => api.get(`/backtest/results/${id}`),
 }
 
+export const configAPI = {
+  getEnvVars: () => api.get('/config'),
+  getEnvVar: (key) => api.get(`/config/${key}`),
+  updateEnvVar: (key, value) => api.post('/config/update', { key, value }),
+  updateMultipleEnvVars: (variables) => api.post('/config/update-multiple', { variables }),
+  reloadConfig: () => api.post('/config/reload'),
+}
+
 export default api
 
