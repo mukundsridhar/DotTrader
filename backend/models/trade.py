@@ -28,3 +28,4 @@ class Trade(Base):
     def __repr__(self):
         return f"<Trade(id={self.id}, symbol={self.symbol}, action={self.action}, timestamp={self.timestamp})>"
 
+

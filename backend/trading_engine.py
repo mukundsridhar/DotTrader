@@ -460,3 +460,4 @@ class TradingEngine:
             except Exception as e:
                 logger.error(f"Error updating position for {position.symbol}: {e}")
 
+

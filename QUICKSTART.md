@@ -2,9 +2,11 @@
 
 ## First Time Setup (5 minutes)
 
-### 1. Clone and Navigate
+### 1. Navigate to DotTrader
 ```bash
-cd /Users/mukundsridhar/Documents/GitRepos/DotTrader
+# Clone the repository (if you haven't already)
+git clone https://github.com/yourusername/DotTrader.git
+cd DotTrader
 ```
 
 ### 2. Run the Startup Script
@@ -101,14 +103,14 @@ rm dottrader.db
 
 **Terminal 1 (Backend):**
 ```bash
-cd /Users/mukundsridhar/Documents/GitRepos/DotTrader
+cd DotTrader
 source venv/bin/activate
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 **Terminal 2 (Frontend):**
 ```bash
-cd /Users/mukundsridhar/Documents/GitRepos/DotTrader/frontend
+cd DotTrader/frontend
 npm run dev
 ```
 
@@ -128,4 +130,5 @@ npm run dev
 5. ✅ Consider live trading (with caution!)
 
 Happy Trading! 📈🚀
+
 

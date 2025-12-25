@@ -20,3 +20,4 @@ async def get_status(db: AsyncSession = Depends(get_db)):
         "environment": settings.environment
     }
 
+

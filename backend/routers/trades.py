@@ -45,3 +45,4 @@ async def get_trades(
         for trade in trades
     ]
 
+

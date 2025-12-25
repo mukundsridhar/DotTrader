@@ -101,3 +101,4 @@ async def get_backtest_result(result_id: int, db: AsyncSession = Depends(get_db)
         "created_at": backtest_result.created_at.isoformat() if backtest_result.created_at else None
     }
 
+

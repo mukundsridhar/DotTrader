@@ -35,3 +35,4 @@ async def get_positions(db: AsyncSession = Depends(get_db)):
         for pos in positions
     ]
 
+

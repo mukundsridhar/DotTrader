@@ -165,3 +165,4 @@ echo "The application will be available at: http://localhost"
 echo ""
 echo -e "${YELLOW}Important: Make sure to configure your firewall if accessing remotely${NC}"
 
+

@@ -94,3 +94,4 @@ async def update_strategy(strategy_data: StrategyUpdate, db: AsyncSession = Depe
         "active": strategy.active
     }
 
+

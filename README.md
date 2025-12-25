@@ -1,298 +1,418 @@
 # DotTrader - Automated Options Trading System
 
-An automated options trading system designed to run on Raspberry Pi, integrating with Webull to execute trades based on proprietary trading algorithms.
+An automated options trading system designed to run on Raspberry Pi, integrating with Webull to execute trades based on the VuManChu Cipher B Divergences strategy.
 
 ## Features
 
+- **VuManChu Cipher B Strategy**: Advanced multi-indicator strategy combining WaveTrend, RSI, MFI, Stochastic RSI, and divergence detection
 - **Signal Generation**: Real-time signal generation based on technical indicators
 - **Options Trading**: Automated selection and trading of ATM options contracts (~1 year expiry)
 - **Paper Trading**: Safe testing environment with simulated trades
-- **Backtesting**: Comprehensive backtesting engine with performance metrics
-- **Risk Management**: Position sizing, max positions, cooldown periods
+- **Backtesting**: Comprehensive backtesting engine with performance metrics and equity curves
+- **Risk Management**: Position sizing, max positions, cooldown periods, and safety checks
 - **Notifications**: Email and SMS alerts for trades and errors
-- **Web Dashboard**: Modern React frontend for monitoring and control
+- **Web Interface**: Modern React dashboard for monitoring and configuration
+- **Settings Management**: Edit all configuration via web interface (no manual .env editing needed)
 - **Raspberry Pi Ready**: Optimized for deployment on Raspberry Pi 4
+
+## Quick Start
+
+### First Time Setup (5 minutes)
+
+```bash
+# Navigate to the DotTrader directory
+cd DotTrader
+
+# Run the startup script (handles everything automatically)
+./start.sh
+```
+
+The script will:
+- Create Python virtual environment
+- Install all dependencies (Python and Node.js)
+- Initialize database with VuManChu Cipher B strategy
+- Start backend and frontend in separate terminals
+
+### Access the Application
+
+Once started:
+- **Frontend**: http://localhost:5173
+- **API Documentation**: http://localhost:8000/docs
+- **Health Check**: http://localhost:8000/health
+
+### Configure Settings
+
+1. Open http://localhost:5173
+2. Go to **Settings** page
+3. Configure your preferences:
+   - Trading Mode: Start with `paper` (safe!)
+   - Webull credentials (optional for paper trading)
+   - Risk management parameters
+   - Email notifications (optional)
+4. Click **Save Settings**
+5. Restart the application (run `./start.sh` again)
+
+### Start Trading
+
+1. Go to **Control Panel**
+2. Enter symbols to trade: `AAPL,MSFT,GOOGL`
+3. Click **Start Trading**
+4. Monitor performance on **Dashboard**
+
+See [QUICKSTART.md](QUICKSTART.md) for detailed instructions.
 
 ## Architecture
 
 ```
 DotTrader/
-├── backend/           # FastAPI backend
-│   ├── main.py       # Main application
-│   ├── database.py   # Database models
-│   ├── trading_engine.py
-│   ├── signal_engine.py
-│   ├── options_selector.py
-│   ├── webull_client.py
-│   ├── backtest_engine.py
-│   └── routers/      # API endpoints
-├── frontend/         # React frontend
+├── backend/              # FastAPI backend
+│   ├── main.py          # Main application entry
+│   ├── database.py      # Database models & initialization
+│   ├── trading_engine.py    # Main trading orchestration
+│   ├── signal_engine.py     # Signal generation
+│   ├── options_selector.py  # Options contract selection
+│   ├── webull_client.py     # Webull API wrapper
+│   ├── backtest_engine.py   # Backtesting system
+│   ├── notification_service.py  # Notifications
+│   ├── models/          # SQLAlchemy models
+│   └── routers/         # API endpoints
+├── frontend/            # React frontend
 │   └── src/
-│       ├── pages/    # Dashboard, Control Panel, etc.
-│       └── services/ # API client
-├── strategies/       # Trading strategies
-├── deploy/          # Deployment scripts
-└── tests/           # Test files
+│       ├── pages/       # Dashboard, Control Panel, Analytics, etc.
+│       └── services/    # API client
+├── strategies/          # Trading strategies
+│   └── vumanchucipher_b.py  # VuManChu Cipher B strategy
+├── deploy/             # Raspberry Pi deployment
+├── start.sh            # Easy startup script
+└── .env                # Configuration (edit via web interface)
 ```
 
-## Requirements
+## Technology Stack
 
-### Hardware
-- Raspberry Pi 4 (4GB+ RAM recommended)
-- MicroSD card (32GB+ recommended)
-- Stable internet connection
+**Backend:**
+- FastAPI - Async Python web framework
+- SQLAlchemy + SQLite - Database ORM and storage
+- pandas/numpy - Data analysis
+- yfinance - Market data
+- webull-python - Webull API integration
+- APScheduler - Task scheduling
+- aiosmtplib - Email notifications
 
-### Software
-- Python 3.9+
-- Node.js 18+
-- SQLite3
-- Nginx (for production)
+**Frontend:**
+- React + Vite - Modern UI framework
+- TanStack Query - Data fetching
+- Recharts - Performance charts
+- Tailwind CSS - Styling
 
-## Installation
+## Database Schema
 
-### Quick Start (Raspberry Pi)
+- **trades**: Trade history with P&L
+- **signals**: Generated trading signals
+- **positions**: Open positions tracking
+- **strategy_configs**: Strategy parameters (VuManChu Cipher B)
+- **backtest_results**: Backtesting results and metrics
 
-1. Clone the repository:
+## Manual Installation (Advanced)
+
+If you prefer manual setup or the startup script doesn't work:
+
+### Backend Setup
+
 ```bash
-git clone https://github.com/yourusername/DotTrader.git
-cd DotTrader
-```
-
-2. Run the deployment script:
-```bash
-chmod +x deploy/deploy.sh
-./deploy/deploy.sh
-```
-
-3. Configure your settings:
-```bash
-nano .env
-```
-
-4. Start the service:
-```bash
-sudo systemctl start dottrader
-```
-
-5. Access the web interface:
-```
-http://your-raspberry-pi-ip
-```
-
-### Manual Installation
-
-#### Backend Setup
-
-1. Create virtual environment:
-```bash
+# Create virtual environment
 python3 -m venv venv
 source venv/bin/activate
-```
 
-2. Install dependencies:
-```bash
+# Install dependencies
 pip install -r requirements.txt
+
+# Initialize database (includes VuManChu Cipher B strategy)
+python3 -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
+
+# Start backend
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-3. Set up environment variables:
-```bash
-cp .env.example .env
-# Edit .env with your configuration
-```
+### Frontend Setup
 
-4. Initialize database:
-```bash
-python -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
-```
+In a separate terminal:
 
-5. Run the backend:
-```bash
-uvicorn backend.main:app --reload
-```
-
-#### Frontend Setup
-
-1. Install dependencies:
 ```bash
 cd frontend
+
+# Install dependencies
 npm install
-```
 
-2. Run development server:
-```bash
+# Start dev server
 npm run dev
-```
-
-3. Build for production:
-```bash
-npm run build
 ```
 
 ## Configuration
 
-### Environment Variables
+All configuration is managed through the **Settings** page in the web interface. No need to manually edit files!
 
-Key configuration options in `.env`:
+Key settings include:
+- **Trading Mode**: `paper` (safe) or `live` (real money)
+- **Check Interval**: How often to check for signals (default: 300 seconds)
+- **Risk Management**: Max positions, position size limits, cooldown periods
+- **Options Settings**: Expiry days (~365), min open interest, max bid-ask spread
+- **Notifications**: Email and SMS alerts
 
-- `TRADING_MODE`: `paper` or `live`
-- `WEBULL_USERNAME`: Your Webull account email
-- `WEBULL_PASSWORD`: Your Webull password
-- `MAX_POSITIONS`: Maximum number of open positions
-- `MAX_POSITION_SIZE_PERCENT`: Maximum % of portfolio per trade
-- `OPTIONS_EXPIRY_DAYS`: Target options expiration (~365 for 1 year)
+Configuration is stored in `.env` file but should be edited via the Settings page.
 
-### Strategy Configuration
+## Using the Application
 
-1. Create your Python strategy in `strategies/your_strategy.py` following the existing pattern
-2. Implement required methods: `calculate_indicators()` and `generate_signal()`
-3. Add strategy to database via the API or Settings page
-4. Configure strategy parameters via the web interface
+### Dashboard
+- View real-time P&L (realized and unrealized)
+- Monitor open positions with current prices
+- See recent trades and signals
+- Quick stats: win rate, total trades, account balance
 
-## Usage
+### Control Panel
+- Start/Stop trading engine
+- Enter symbols to trade (comma-separated)
+- View trading mode (paper/live)
+- Configure risk parameters
+- Emergency "Close All Positions" button
 
-### Starting the Trading Engine
+### Backtesting
+- Test strategy on historical data
+- Select symbol, date range, and timeframe
+- View equity curves and drawdown charts
+- Performance metrics: return, win rate, Sharpe ratio, max drawdown
+- Compare multiple backtests
 
-1. Access the Control Panel in the web interface
-2. Select your strategy
-3. Enter symbols to trade (comma-separated)
-4. Click "Start Trading"
+### Analytics
+- Detailed performance charts
+- Trade distribution (wins vs losses)
+- P&L by symbol
+- Signal distribution
+- Trade history with filters
 
-### Running a Backtest
+### Settings
+- Edit all configuration via web interface
+- Trading mode and system settings
+- Webull credentials
+- Risk management parameters
+- Options selection criteria
+- Email notifications setup
 
-1. Navigate to the Backtesting page
-2. Configure parameters:
-   - Symbol
-   - Strategy
-   - Date range
-   - Initial balance
-3. Click "Run Backtest"
-4. View results and performance metrics
+## VuManChu Cipher B Strategy
 
-### Monitoring
+The system uses the VuManChu Cipher B Divergences strategy, which combines:
 
-- **Dashboard**: View real-time P&L, positions, and recent trades
-- **Analytics**: Detailed performance analysis and charts
-- **Logs**: `sudo journalctl -u dottrader -f`
+- **WaveTrend**: Primary oscillator for overbought/oversold conditions
+- **RSI**: Relative Strength Index for momentum
+- **MFI**: Money Flow Index for volume-weighted momentum
+- **Stochastic RSI**: Additional momentum confirmation
+- **Divergence Detection**: Identifies bullish and bearish divergences
+- **Schaff Trend Cycle**: Trend direction indicator
+
+**Signal Generation:**
+- **BUY Signals**: 
+  - WT crosses up in oversold zone with RSI confirmation
+  - Bullish divergences with oversold conditions
+  - "Gold Buy" - extreme oversold bounce with multiple confirmations
+- **SELL Signals**:
+  - WT crosses down in overbought zone with RSI confirmation
+  - Bearish divergences with overbought conditions
+
+Strategy parameters can be adjusted via the Settings page under Strategy Configuration.
+
+## Testing Your Strategy
+
+### 1. Backtest First
+```bash
+# Go to Backtesting page in web interface
+# Select symbol: AAPL
+# Set date range: Last 3-6 months
+# Run backtest
+# Analyze results: win rate, total return, max drawdown
+```
+
+### 2. Paper Trading (Required!)
+- Set `TRADING_MODE=paper` in Settings
+- Run for **2-4 weeks minimum**
+- Monitor daily performance
+- Check for errors or unexpected behavior
+- Verify notifications work
+
+### 3. Live Trading (Caution!)
+- Only after successful paper trading
+- Change to `TRADING_MODE=live` in Settings
+- Start with small position sizes
+- Monitor closely for first week
+- Gradually increase position sizes
+
+## Raspberry Pi Deployment
+
+For production deployment on Raspberry Pi:
+
+```bash
+# Navigate to the DotTrader directory
+cd DotTrader
+
+# Run deployment script (does everything automatically)
+sudo ./deploy/deploy.sh
+```
+
+This will:
+- Install system dependencies (Python, Node.js, nginx)
+- Set up Python virtual environment
+- Install all dependencies
+- Initialize database
+- Build frontend
+- Configure systemd service (auto-start on boot)
+- Set up nginx reverse proxy
+- Configure log rotation
+
+After deployment:
+```bash
+# Start service
+sudo systemctl start dottrader
+
+# Check status
+sudo systemctl status dottrader
+
+# View logs
+sudo journalctl -u dottrader -f
+
+# Access via browser
+http://raspberry-pi-ip
+```
 
 ## API Documentation
 
-Once running, access the API documentation at:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+Full API documentation available at: http://localhost:8000/docs
 
-### Key Endpoints
-
+Key endpoints:
 - `GET /api/status` - System status
 - `GET /api/positions` - Current positions
 - `GET /api/trades` - Trade history
+- `GET /api/signals` - Recent signals
 - `POST /api/trading/start` - Start trading engine
+- `POST /api/trading/stop` - Stop trading engine
 - `POST /api/backtest/run` - Run backtest
-
-## Safety & Risk Management
-
-### Paper Trading First
-Always test thoroughly in paper trading mode before going live:
-1. Run for at least 2-4 weeks
-2. Verify strategy performance
-3. Monitor for errors
-
-### Risk Controls
-- Position size limits
-- Maximum open positions
-- Cooldown periods between trades
-- Market hours validation
-- Circuit breakers for unusual conditions
-
-### Monitoring
-- Enable email/SMS notifications
-- Monitor logs regularly
-- Check dashboard daily
-- Set up alerts for errors
+- `GET /api/config` - Get configuration
+- `POST /api/config/update-multiple` - Update settings
 
 ## Troubleshooting
 
-### Backend won't start
+### Port Already in Use
 ```bash
-# Check logs
-sudo journalctl -u dottrader -n 50
+lsof -ti:8000 | xargs kill -9  # Backend
+lsof -ti:5173 | xargs kill -9  # Frontend
+```
 
-# Verify Python dependencies
-source venv/bin/activate
+### Reset Database
+```bash
+rm dottrader.db
+python3 -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
+```
+
+### Python Dependencies Issues
+```bash
+pip install --upgrade pip setuptools wheel
 pip install -r requirements.txt
 ```
 
-### Frontend build fails
-```bash
-cd frontend
-rm -rf node_modules package-lock.json
-npm install
-npm run build
-```
+### Logs
+- Backend logs: Check terminal output or `logs/dottrader.log`
+- Frontend logs: Check browser console
+- System logs (Raspberry Pi): `sudo journalctl -u dottrader`
 
-### Database errors
-```bash
-# Reset database (WARNING: deletes all data)
-rm dottrader.db
-python -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
-```
+## Safety & Risk Warnings
 
-### Webull authentication fails
-- Verify credentials in `.env`
-- Check if 2FA is enabled (may require MFA secret)
-- Ensure webull-python library is up to date
+⚠️ **IMPORTANT DISCLAIMERS**:
+
+- This software is for **educational purposes only**
+- Trading involves **substantial risk of loss**
+- Past performance is **not indicative** of future results
+- The authors are **not responsible** for any financial losses
+- **Always test in paper trading mode first** (2-4 weeks minimum)
+- Never trade with money you **cannot afford to lose**
+- **Monitor your account regularly**
+- Be aware of **market risks and volatility**
+
+### Risk Management Features:
+- Position size limits (% of portfolio)
+- Maximum number of open positions
+- Cooldown periods between trades
+- Market hours validation
+- Minimum account balance checks
+- Emergency stop functionality
 
 ## Development
+
+### Adding Custom Indicators
+
+Edit `strategies/vumanchucipher_b.py`:
+
+```python
+def calculate_indicators(self, df):
+    # Add your custom indicator
+    df['my_indicator'] = df['close'].rolling(window=20).mean()
+    return df
+
+def generate_signal(self, df):
+    current = df.iloc[-1]
+    
+    # Use your indicator in signal logic
+    if current['my_indicator'] > current['close']:
+        return 'BUY'
+    
+    return 'HOLD'
+```
+
+Update strategy parameters in Settings page or database.
 
 ### Running Tests
 ```bash
 pytest tests/
 ```
 
-### Adding a New Strategy
+### Code Structure
+- `backend/` - All Python backend code
+- `frontend/src/` - All React frontend code
+- `strategies/` - Trading strategy implementations
+- `deploy/` - Deployment scripts and configurations
 
-1. Create Python strategy file in `strategies/` following the existing pattern
-2. Implement `calculate_indicators()` and `generate_signal()` methods
-3. Test with backtesting
-4. Add to database and deploy via web interface
+## Performance Optimization
 
-### Contributing
+For Raspberry Pi:
+- SQLite with WAL mode for better concurrency
+- Aggressive caching of market data
+- Async I/O throughout
+- Configurable check intervals
+- Resource monitoring
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
+## Security
 
-## Security Notes
+- Credentials stored in `.env` file (never commit to git)
+- Passwords masked in web interface
+- Simple token-based auth for local deployment
+- CORS configured for frontend
+- Rate limiting on API endpoints
+- HTTPS support via nginx (production)
 
-- Store sensitive data in `.env` file
-- Never commit credentials to git
-- Use strong passwords
-- Enable firewall on Raspberry Pi
-- Consider VPN for remote access
-- Regularly update dependencies
+## Support & Contributing
+
+- **Issues**: Report bugs via GitHub Issues
+- **Documentation**: See docs in `README.md` and `QUICKSTART.md`
+- **Contributions**: Pull requests welcome
 
 ## License
 
 MIT License - see LICENSE file for details
 
-## Disclaimer
-
-**IMPORTANT**: This software is for educational purposes only. Trading involves substantial risk of loss. Past performance is not indicative of future results. The authors are not responsible for any financial losses incurred through the use of this software.
-
-- Test thoroughly in paper trading mode
-- Understand the strategies you're using
-- Never trade with money you can't afford to lose
-- Monitor your account regularly
-- Be aware of market risks
-
-## Support
-
-For issues, questions, or contributions:
-- GitHub Issues: https://github.com/yourusername/DotTrader/issues
-- Documentation: See docs/ folder
-- Email: support@dottrader.example.com
-
 ## Acknowledgments
 
-- Webull community for the Python library
-- FastAPI and React communities
+- Webull community for the Python API library
+- VuManChu for the original Cipher B indicator
+- FastAPI and React communities for excellent frameworks
+
+---
+
+**Happy Trading! 📈** 
+
+Remember: Start with paper trading, test thoroughly, and never risk more than you can afford to lose.

@@ -24,3 +24,4 @@ class Signal(Base):
     def __repr__(self):
         return f"<Signal(id={self.id}, symbol={self.symbol}, signal_type={self.signal_type}, timestamp={self.timestamp})>"
 
+

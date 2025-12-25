@@ -89,3 +89,4 @@ echo -e "${YELLOW}To stop the app, close those terminal windows or press Ctrl+C 
 echo ""
 echo -e "${GREEN}Happy Trading! 📈${NC}"
 
+

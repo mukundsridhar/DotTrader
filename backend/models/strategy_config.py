@@ -23,3 +23,4 @@ class StrategyConfig(Base):
     def __repr__(self):
         return f"<StrategyConfig(id={self.id}, name={self.name}, active={self.active})>"
 
+

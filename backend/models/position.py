@@ -28,3 +28,4 @@ class Position(Base):
     def __repr__(self):
         return f"<Position(id={self.id}, symbol={self.symbol}, quantity={self.quantity}, unrealized_pnl={self.unrealized_pnl})>"
 
+

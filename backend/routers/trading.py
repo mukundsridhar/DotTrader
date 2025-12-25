@@ -73,3 +73,4 @@ async def place_manual_order(db: AsyncSession = Depends(get_db)):
 
 import asyncio
 
+

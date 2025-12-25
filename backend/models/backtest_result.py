@@ -28,3 +28,4 @@ class BacktestResult(Base):
     def __repr__(self):
         return f"<BacktestResult(id={self.id}, strategy_name={self.strategy_name}, created_at={self.created_at})>"
 
+
