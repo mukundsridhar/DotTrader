@@ -21,10 +21,48 @@ echo ""
 # Check if .env exists
 if [ ! -f "$PROJECT_DIR/.env" ]; then
     echo -e "${YELLOW}No .env file found. Creating from template...${NC}"
-    cp "$PROJECT_DIR/.env.example" "$PROJECT_DIR/.env"
-    echo -e "${YELLOW}Please edit .env file with your settings before starting!${NC}"
-    echo -e "${YELLOW}Location: $PROJECT_DIR/.env${NC}"
-    exit 1
+    
+    # Check if .env.example exists
+    if [ -f "$PROJECT_DIR/.env.example" ]; then
+        cp "$PROJECT_DIR/.env.example" "$PROJECT_DIR/.env"
+        echo -e "${GREEN}.env file created from template${NC}"
+    else
+        echo -e "${YELLOW}.env.example not found. Creating default .env file...${NC}"
+        cat > "$PROJECT_DIR/.env" << 'EOF'
+# DotTrader Configuration
+TRADING_MODE=paper
+CHECK_INTERVAL_SECONDS=300
+MAX_POSITIONS=5
+MAX_POSITION_SIZE_PERCENT=10.0
+MIN_ACCOUNT_BALANCE=1000.0
+COOLDOWN_PERIOD_MINUTES=60
+OPTIONS_EXPIRY_DAYS=365
+MIN_OPEN_INTEREST=100
+MAX_BID_ASK_SPREAD_PERCENT=5.0
+WEBULL_USERNAME=
+WEBULL_PASSWORD=
+WEBULL_DEVICE_ID=
+ENABLE_EMAIL_NOTIFICATIONS=false
+ENABLE_SMS_NOTIFICATIONS=false
+DATABASE_URL=sqlite+aiosqlite:///./dottrader.db
+HOST=0.0.0.0
+PORT=8000
+FRONTEND_URL=http://localhost:5173
+LOG_LEVEL=INFO
+LOG_FILE=logs/dottrader.log
+SECRET_KEY=change_this_in_production
+API_TOKEN=change_this_in_production
+EOF
+        echo -e "${GREEN}Default .env file created${NC}"
+    fi
+    
+    echo ""
+    echo -e "${YELLOW}⚠️  IMPORTANT: Configure your settings before trading!${NC}"
+    echo -e "${YELLOW}You can edit settings via the web interface (Settings page)${NC}"
+    echo -e "${YELLOW}or manually edit: $PROJECT_DIR/.env${NC}"
+    echo ""
+    echo -e "${YELLOW}Press Enter to continue with default settings...${NC}"
+    read -r
 fi
 
 # Check if virtual environment exists
