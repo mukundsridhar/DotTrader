@@ -1,0 +1,46 @@
+import axios from 'axios'
+
+const API_BASE_URL = '/api'
+
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+export const statusAPI = {
+  getStatus: () => api.get('/status'),
+}
+
+export const positionsAPI = {
+  getPositions: () => api.get('/positions'),
+}
+
+export const tradesAPI = {
+  getTrades: (params) => api.get('/trades', { params }),
+}
+
+export const signalsAPI = {
+  getSignals: (params) => api.get('/signals', { params }),
+}
+
+export const strategyAPI = {
+  getStrategies: () => api.get('/strategy'),
+  getStrategy: (name) => api.get(`/strategy/${name}`),
+  updateStrategy: (data) => api.post('/strategy', data),
+}
+
+export const tradingAPI = {
+  startTrading: (data) => api.post('/trading/start', data),
+  stopTrading: () => api.post('/trading/stop'),
+}
+
+export const backtestAPI = {
+  runBacktest: (data) => api.post('/backtest/run', data),
+  getResults: (params) => api.get('/backtest/results', { params }),
+  getResult: (id) => api.get(`/backtest/results/${id}`),
+}
+
+export default api
+

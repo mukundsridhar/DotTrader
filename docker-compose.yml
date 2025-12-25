@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: dottrader-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app/backend
+      - ./strategies:/app/strategies
+      - ./logs:/app/logs
+      - ./dottrader.db:/app/dottrader.db
+    restart: unless-stopped
+    networks:
+      - dottrader-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: dottrader-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - dottrader-network
+
+networks:
+  dottrader-network:
+    driver: bridge
+
