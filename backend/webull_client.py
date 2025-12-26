@@ -7,7 +7,7 @@ and retrieving account information. Supports both paper and live trading modes.
 
 import asyncio
 from typing import Dict, List, Optional, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 
 from backend.utils.logger import get_logger
@@ -361,8 +361,4 @@ class WebullClient:
                     options.append(option)
         
         return options
-
-
-from datetime import timedelta
-
 

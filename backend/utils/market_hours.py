@@ -2,7 +2,7 @@
 Market hours utilities.
 """
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 import pytz
 
 
@@ -72,8 +72,4 @@ def get_next_market_open(dt: datetime = None) -> datetime:
         dt += timedelta(days=1)
     
     return dt
-
-
-from datetime import timedelta
-
 

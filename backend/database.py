@@ -2,9 +2,12 @@
 Database connection and session management.
 """
 
+import logging
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from backend.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Create async engine
 engine = create_async_engine(
@@ -107,7 +110,8 @@ async def _add_default_strategy():
                 )
                 session.add(strategy)
                 await session.commit()
-        except Exception:
-            # If there's an error, just continue - strategy might already exist
-            pass
+                logger.info("Default VuManChuCipher_B strategy added to database")
+        except Exception as e:
+            # Log the error but continue - strategy might already exist
+            logger.debug(f"Could not add default strategy (may already exist): {e}")
 
