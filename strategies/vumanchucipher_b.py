@@ -31,10 +31,11 @@ class VuManChuCipher_B:
         self.wt_channel_len = self.parameters.get('wt_channel_len', 9)
         self.wt_average_len = self.parameters.get('wt_average_len', 12)
         self.wt_ma_len = self.parameters.get('wt_ma_len', 3)
-        self.ob_level = self.parameters.get('ob_level', 53)
+        # Adjusted thresholds to match user's trading style: BUY when WT2 < -10, SELL when WT2 > 10
+        self.ob_level = self.parameters.get('ob_level', 10)  # Changed from 53 to 10
         self.ob_level2 = self.parameters.get('ob_level2', 60)
         self.ob_level3 = self.parameters.get('ob_level3', 100)
-        self.os_level = self.parameters.get('os_level', -53)
+        self.os_level = self.parameters.get('os_level', -10)  # Changed from -53 to -10
         self.os_level2 = self.parameters.get('os_level2', -60)
         self.os_level3 = self.parameters.get('os_level3', -75)
         
@@ -232,75 +233,47 @@ class VuManChuCipher_B:
     def generate_signal(self, df: pd.DataFrame) -> str:
         """
         Generate trading signal based on current data.
-        
+
+        Matches PineScript logic:
+        - buySignal = wtCross and wtCrossUp and wtOversold
+        - sellSignal = wtCross and wtCrossDown and wtOverbought
+
         Args:
             df: DataFrame with OHLCV and indicator data
-            
+
         Returns:
             str: 'BUY', 'SELL', or 'HOLD'
         """
         if len(df) < 20:  # Need sufficient data
             return 'HOLD'
-        
+
         # Get current and previous values
         current = df.iloc[-1]
-        previous = df.iloc[-2]
-        
-        # Buy Signals
-        # 1. Basic WT Cross Up in oversold
-        buy_signal_basic = (
-            current['wt_cross_up'] and 
+        previous = df.iloc[-2] if len(df) > 1 else current
+
+        # Buy Signal (matching PineScript exactly)
+        # buySignal = wtCross and wtCrossUp and wtOversold
+        buy_signal = (
+            current['wt_cross'] and
+            current['wt_cross_up'] and
             current['wt_oversold']
         )
-        
-        # 2. Bullish divergence
-        buy_signal_div = current['wt_bull_div']
-        
-        # 3. Gold Buy (strong buy)
-        # WaveTrend bouncing from extreme oversold with RSI confirmation
-        gold_buy = (
-            current['wt_bull_div'] and
-            previous['wt2'] <= self.os_level3 and
-            current['wt2'] > self.os_level3 and
-            (previous['wt2'] - current['wt2']) <= -5 and
-            current['rsi'] < 30
-        )
-        
-        # Additional confirmation from other indicators
-        rsi_bullish = current['rsi'] < self.rsi_oversold
-        mfi_bullish = current['rsi_mfi'] > 0
-        stoch_bullish = current['stoch_k'] < 20
-        
-        # Combined buy logic
-        if gold_buy:
-            return 'BUY'  # Strongest buy signal
-        elif buy_signal_basic and (rsi_bullish or mfi_bullish):
-            return 'BUY'
-        elif buy_signal_div and rsi_bullish:
-            return 'BUY'
-        
-        # Sell Signals
-        # 1. Basic WT Cross Down in overbought
-        sell_signal_basic = (
-            current['wt_cross_down'] and 
+
+        # Sell Signal (matching PineScript exactly)
+        # sellSignal = wtCross and wtCrossDown and wtOverbought
+        sell_signal = (
+            current['wt_cross'] and
+            current['wt_cross_down'] and
             current['wt_overbought']
         )
-        
-        # 2. Bearish divergence
-        sell_signal_div = current['wt_bear_div']
-        
-        # Additional confirmation
-        rsi_bearish = current['rsi'] > self.rsi_overbought
-        mfi_bearish = current['rsi_mfi'] < 0
-        stoch_bearish = current['stoch_k'] > 80
-        
-        # Combined sell logic
-        if sell_signal_basic and (rsi_bearish or mfi_bearish):
+
+        # Return signals
+        if buy_signal:
+            return 'BUY'
+        elif sell_signal:
             return 'SELL'
-        elif sell_signal_div and rsi_bearish:
-            return 'SELL'
-        
-        return 'HOLD'
+        else:
+            return 'HOLD'
     
     def get_indicator_values(self, df: pd.DataFrame) -> Dict[str, float]:
         """

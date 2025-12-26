@@ -79,20 +79,38 @@ class BacktestEngine:
                 raise ValueError(f"No historical data available for symbol {symbol}. Please verify the symbol is correct.")
             
             logger.info(f"Fetched {len(df)} data points for {symbol}")
-            
-            # Filter by date range
-            if 'date' in df.columns:
-                df['date'] = pd.to_datetime(df['date'])
-                df = df[(df['date'] >= start_date) & (df['date'] <= end_date)]
-            elif 'datetime' in df.columns:
-                df['datetime'] = pd.to_datetime(df['datetime'])
-                df = df[(df['datetime'] >= start_date) & (df['datetime'] <= end_date)]
-            
+            logger.info(f"DataFrame columns: {df.columns.tolist()}")
+            logger.info(f"DataFrame index BEFORE fix: type={type(df.index).__name__}, first={df.index[0]}")
+
+            # Filter by date range and set date as index
+            # signal_engine.py does reset_index which creates a date column
+            # Column name could be 'Date', 'date', 'datetime', or 'index'
+            date_col = None
+            for col_name in ['Date', 'date', 'datetime', 'index']:
+                if col_name in df.columns:
+                    date_col = col_name
+                    break
+
+            if date_col:
+                # Convert to datetime and remove timezone for comparison
+                df[date_col] = pd.to_datetime(df[date_col])
+                if df[date_col].dt.tz is not None:
+                    df[date_col] = df[date_col].dt.tz_localize(None)
+                    logger.info(f"Removed timezone from '{date_col}' column")
+
+                # Filter by date range
+                df = df[(df[date_col] >= start_date) & (df[date_col] <= end_date)]
+
+                # Set date as index for proper date handling
+                df.set_index(date_col, inplace=True)
+                logger.info(f"Set '{date_col}' as index")
+
             if df.empty:
                 logger.error(f"No data in specified date range: {start_date} to {end_date}")
                 raise ValueError(f"No data available for the date range {start_date.date()} to {end_date.date()}. Try a different date range.")
-            
+
             logger.info(f"After date filtering: {len(df)} data points remain")
+            logger.info(f"DataFrame index type: {type(df.index)}, first index value: {df.index[0]}")
             
             # Load strategy
             strategy_class = self.signal_engine._load_strategy_class(strategy_name)
@@ -175,15 +193,49 @@ class BacktestEngine:
         trades = []
         equity_curve = []
         
+        # Debug: Count signals generated
+        signal_counts = {'BUY': 0, 'SELL': 0, 'HOLD': 0}
+
         for i in range(len(df)):
             # Get data up to current point
             current_df = df.iloc[:i+1].copy()
-            
+
             # Generate signal
             signal = strategy.generate_signal(current_df)
-            
+            signal_counts[signal] += 1
+
+            # Debug logging for non-HOLD signals
+            if signal != 'HOLD':
+                current = current_df.iloc[-1]
+                logger.info(f"Signal {signal} at index {i}: wt1={current.get('wt1', 'N/A'):.2f}, wt2={current.get('wt2', 'N/A'):.2f}, "
+                           f"wt_cross={current.get('wt_cross', False)}, wt_cross_up={current.get('wt_cross_up', False)}, "
+                           f"wt_cross_down={current.get('wt_cross_down', False)}, wt_oversold={current.get('wt_oversold', False)}, "
+                           f"wt_overbought={current.get('wt_overbought', False)}")
+
             current_price = float(current_df.iloc[-1]['close'])
-            current_date = current_df.iloc[-1].get('date', current_df.iloc[-1].get('datetime', i))
+
+            # Get the actual date from the index
+            # The DataFrame from yfinance has a DatetimeIndex
+            # Access by index position directly from the original df to avoid any slicing issues
+            import pandas as pd
+
+            # Use the original df's index at position i to get the actual date
+            actual_index_value = df.index[i]
+
+            if isinstance(actual_index_value, pd.Timestamp):
+                # Convert to datetime, removing timezone if present
+                current_date = actual_index_value.tz_localize(None) if actual_index_value.tz is not None else actual_index_value
+                current_date = current_date.to_pydatetime()
+            else:
+                # If not a Timestamp, try to parse it
+                try:
+                    ts = pd.to_datetime(actual_index_value)
+                    # Remove timezone if present
+                    ts = ts.tz_localize(None) if ts.tz is not None else ts
+                    current_date = ts.to_pydatetime()
+                except:
+                    # Last resort - use string representation
+                    current_date = actual_index_value
             
             # Simulate options pricing (simplified)
             # In reality, you'd need historical options data
@@ -208,17 +260,29 @@ class BacktestEngine:
                     cost = num_contracts * option_price * 100
                     balance -= cost
 
+                    # Store WT2 value at entry for profit target tracking
+                    entry_wt2 = float(current_df.iloc[-1]['wt2']) if 'wt2' in current_df.columns else None
+
                     position = {
                         'entry_price': option_price,
                         'entry_date': current_date,
                         'num_contracts': num_contracts,
                         'stock_price_at_entry': current_price,
                         'option_type': 'CALL',
-                        'strike_price': strike_price
+                        'strike_price': strike_price,
+                        'entry_wt2': entry_wt2
                     }
 
+                    # Format date properly for JSON storage
+                    if hasattr(current_date, 'isoformat'):
+                        date_str = current_date.isoformat()
+                    else:
+                        date_str = str(current_date)
+
+                    logger.info(f"BUY trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={date_str}")
+
                     trades.append({
-                        'date': str(current_date),
+                        'date': date_str,
                         'action': 'BUY',
                         'signal_type': 'BUY',
                         'stock_price': current_price,
@@ -230,7 +294,22 @@ class BacktestEngine:
                         'balance': balance
                     })
             
-            elif signal == 'SELL' and position is not None:
+            # Modified SELL logic: allow SELL if crossdown occurs and WT2 moved +30 from entry
+            # even if absolute WT2 value is below +10
+            modified_sell_signal = False
+            if position is not None and signal == 'HOLD' and 'wt2' in current_df.columns and position.get('entry_wt2') is not None:
+                current = current_df.iloc[-1]
+                # Check if this is a crossdown (wt1 crosses below wt2)
+                if current.get('wt_cross_down', False):
+                    current_wt2 = float(current['wt2'])
+                    wt2_change = current_wt2 - position['entry_wt2']
+                    # If WT2 moved +30 from entry, allow sell even if below +10 absolute
+                    if wt2_change >= 30:
+                        modified_sell_signal = True
+                        logger.info(f"Modified SELL at index {i}: WT2 crossdown at {current_wt2:.2f} (moved +{wt2_change:.2f} from entry {position['entry_wt2']:.2f})")
+
+            # Exit position on regular SELL signal OR modified sell (crossdown with +30 move)
+            if (signal == 'SELL' or modified_sell_signal) and position is not None:
                 # Exit position
                 exit_price = option_price
                 proceeds = position['num_contracts'] * exit_price * 100
@@ -241,8 +320,22 @@ class BacktestEngine:
                 pnl = proceeds - cost
                 pnl_pct = (pnl / cost) * 100 if cost > 0 else 0
 
+                # Format dates properly
+                if hasattr(current_date, 'isoformat'):
+                    exit_date_str = current_date.isoformat()
+                else:
+                    exit_date_str = str(current_date)
+
+                entry_date_obj = position['entry_date']
+                if hasattr(entry_date_obj, 'isoformat'):
+                    entry_date_str = entry_date_obj.isoformat()
+                else:
+                    entry_date_str = str(entry_date_obj)
+
+                logger.info(f"SELL trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={exit_date_str}")
+
                 trades.append({
-                    'date': str(current_date),
+                    'date': exit_date_str,
                     'action': 'SELL',
                     'signal_type': 'SELL',
                     'stock_price': current_price,
@@ -253,7 +346,7 @@ class BacktestEngine:
                     'total_proceeds': proceeds,
                     'balance': balance,
                     # Entry details for reference
-                    'entry_date': str(position['entry_date']),
+                    'entry_date': entry_date_str,
                     'entry_stock_price': position['stock_price_at_entry'],
                     'entry_option_price': position['entry_price'],
                     'entry_cost': cost,
@@ -270,9 +363,15 @@ class BacktestEngine:
                 # Mark to market
                 current_option_value = position['num_contracts'] * option_price * 100
                 current_equity += current_option_value
-            
+
+            # Format date for equity curve
+            if hasattr(current_date, 'isoformat'):
+                equity_date_str = current_date.isoformat()
+            else:
+                equity_date_str = str(current_date)
+
             equity_curve.append({
-                'date': str(current_date),
+                'date': equity_date_str,
                 'equity': current_equity
             })
         
@@ -286,8 +385,35 @@ class BacktestEngine:
             cost = position['num_contracts'] * position['entry_price'] * 100
             pnl = proceeds - cost
 
+            # Get final date properly - use the same approach as in the loop
+            final_index_value = df.index[len(df) - 1]
+
+            if isinstance(final_index_value, pd.Timestamp):
+                # Remove timezone if present
+                final_date = final_index_value.tz_localize(None) if final_index_value.tz is not None else final_index_value
+                final_date = final_date.to_pydatetime()
+            else:
+                try:
+                    ts = pd.to_datetime(final_index_value)
+                    ts = ts.tz_localize(None) if ts.tz is not None else ts
+                    final_date = ts.to_pydatetime()
+                except:
+                    final_date = final_index_value
+
+            # Format dates
+            if hasattr(final_date, 'isoformat'):
+                final_date_str = final_date.isoformat()
+            else:
+                final_date_str = str(final_date)
+
+            entry_date_obj = position['entry_date']
+            if hasattr(entry_date_obj, 'isoformat'):
+                entry_date_str = entry_date_obj.isoformat()
+            else:
+                entry_date_str = str(entry_date_obj)
+
             trades.append({
-                'date': str(df.iloc[-1].get('date', df.iloc[-1].get('datetime', len(df)-1))),
+                'date': final_date_str,
                 'action': 'SELL',
                 'signal_type': 'CLOSE_EOD',  # End of data period
                 'stock_price': final_stock_price,
@@ -298,7 +424,7 @@ class BacktestEngine:
                 'total_proceeds': proceeds,
                 'balance': balance,
                 # Entry details for reference
-                'entry_date': str(position['entry_date']),
+                'entry_date': entry_date_str,
                 'entry_stock_price': position['stock_price_at_entry'],
                 'entry_option_price': position['entry_price'],
                 'entry_cost': cost,
@@ -307,6 +433,10 @@ class BacktestEngine:
                 'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0
             })
         
+        # Debug logging
+        logger.info(f"Signal generation summary: BUY={signal_counts['BUY']}, SELL={signal_counts['SELL']}, HOLD={signal_counts['HOLD']}")
+        logger.info(f"Trades executed: {len(trades)}")
+
         return {
             'trades': trades,
             'equity_curve': equity_curve,

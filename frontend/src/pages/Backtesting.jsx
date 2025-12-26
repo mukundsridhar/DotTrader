@@ -314,9 +314,13 @@ function Backtesting() {
                     tick={{ fontSize: 12 }}
                     tickFormatter={(value) => {
                       try {
-                        return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                        const date = new Date(value)
+                        if (isNaN(date.getTime())) {
+                          return ''
+                        }
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
                       } catch {
-                        return value
+                        return ''
                       }
                     }}
                   />
@@ -328,7 +332,11 @@ function Backtesting() {
                     formatter={(value) => [`$${Number(value).toFixed(2)}`, 'Equity']}
                     labelFormatter={(label) => {
                       try {
-                        return new Date(label).toLocaleDateString()
+                        const date = new Date(label)
+                        if (isNaN(date.getTime())) {
+                          return label
+                        }
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                       } catch {
                         return label
                       }
@@ -359,6 +367,7 @@ function Backtesting() {
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Trade #</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Signal</th>
@@ -372,10 +381,29 @@ function Backtesting() {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {backtestResult.trades.map((trade, idx) => (
-                      <tr key={idx} className={trade.action === 'BUY' ? 'bg-blue-50' : 'bg-gray-50'}>
+                    {backtestResult.trades.map((trade, idx) => {
+                      // Calculate trade pair number (every 2 trades is a pair)
+                      const tradePairNum = Math.floor(idx / 2) + 1
+                      const isFirstInPair = idx % 2 === 0
+                      const borderClass = isFirstInPair && idx > 0 ? 'border-t-4 border-gray-400' : ''
+
+                      return (
+                      <tr key={idx} className={`${trade.action === 'BUY' ? 'bg-blue-50' : 'bg-gray-50'} ${borderClass}`}>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-700">
+                          {tradePairNum}
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
-                          {new Date(trade.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}
+                          {(() => {
+                            try {
+                              const date = new Date(trade.date)
+                              if (isNaN(date.getTime())) {
+                                return trade.date
+                              }
+                              return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            } catch {
+                              return trade.date
+                            }
+                          })()}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span className={`px-2 py-1 text-xs font-semibold rounded ${
@@ -424,7 +452,8 @@ function Backtesting() {
                           )}
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
