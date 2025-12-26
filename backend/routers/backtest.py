@@ -30,10 +30,38 @@ class BacktestRequest(BaseModel):
 @router.post("/run")
 async def run_backtest(request: BacktestRequest, db: AsyncSession = Depends(get_db)):
     """Run a backtest."""
+    from fastapi import HTTPException
+    from datetime import datetime, timezone
+    
     backtest_engine = BacktestEngine(db)
     
-    start_date = datetime.fromisoformat(request.start_date)
-    end_date = datetime.fromisoformat(request.end_date)
+    try:
+        start_date = datetime.fromisoformat(request.start_date)
+        end_date = datetime.fromisoformat(request.end_date)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid date format: {e}")
+    
+    if end_date <= start_date:
+        raise HTTPException(status_code=400, detail="End date must be after start date")
+    
+    # Check if dates are in the future
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if start_date.tzinfo is not None:
+        start_date = start_date.replace(tzinfo=None)
+    if end_date.tzinfo is not None:
+        end_date = end_date.replace(tzinfo=None)
+    
+    if start_date > now:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Start date ({start_date.date()}) cannot be in the future. Today is {now.date()}. Please use historical dates."
+        )
+    
+    if end_date > now:
+        raise HTTPException(
+            status_code=400,
+            detail=f"End date ({end_date.date()}) cannot be in the future. Today is {now.date()}. Please use historical dates."
+        )
     
     results = await backtest_engine.run_backtest(
         symbol=request.symbol,
@@ -44,6 +72,13 @@ async def run_backtest(request: BacktestRequest, db: AsyncSession = Depends(get_
         timeframe=request.timeframe,
         parameters=request.parameters
     )
+    
+    # Check if backtest returned empty results
+    if not results or not results.get('metrics'):
+        raise HTTPException(
+            status_code=500, 
+            detail="Backtest completed but generated no results. Check if historical data is available for the selected date range and symbol."
+        )
     
     return results
 

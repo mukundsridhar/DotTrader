@@ -60,19 +60,25 @@ class BacktestEngine:
         logger.info(f"Period: {start_date} to {end_date}")
         
         try:
-            # Fetch historical data
-            period_days = (end_date - start_date).days
-            period_str = f"{period_days}d" if period_days < 365 else f"{period_days//365}y"
+            # Fetch historical data using start/end dates (more reliable than period)
+            # Add a small buffer to ensure we get enough data
+            from datetime import timedelta
+            fetch_start = start_date - timedelta(days=5)  # Small buffer before start
+            fetch_end = end_date + timedelta(days=1)  # Small buffer after end
             
             df = await self.signal_engine.get_market_data(
                 symbol,
                 timeframe=timeframe,
-                period=period_str
+                period=None,  # Don't use period when we have dates
+                start_date=fetch_start,
+                end_date=fetch_end
             )
             
             if df.empty:
                 logger.error(f"No historical data available for {symbol}")
-                return {}
+                raise ValueError(f"No historical data available for symbol {symbol}. Please verify the symbol is correct.")
+            
+            logger.info(f"Fetched {len(df)} data points for {symbol}")
             
             # Filter by date range
             if 'date' in df.columns:
@@ -83,27 +89,38 @@ class BacktestEngine:
                 df = df[(df['datetime'] >= start_date) & (df['datetime'] <= end_date)]
             
             if df.empty:
-                logger.error("No data in specified date range")
-                return {}
+                logger.error(f"No data in specified date range: {start_date} to {end_date}")
+                raise ValueError(f"No data available for the date range {start_date.date()} to {end_date.date()}. Try a different date range.")
+            
+            logger.info(f"After date filtering: {len(df)} data points remain")
             
             # Load strategy
             strategy_class = self.signal_engine._load_strategy_class(strategy_name)
             if not strategy_class:
                 logger.error(f"Could not load strategy {strategy_name}")
-                return {}
+                raise ValueError(f"Strategy '{strategy_name}' not found. Available strategies should be in the strategies/ folder.")
             
+            logger.info(f"Loaded strategy: {strategy_name}")
             strategy = strategy_class(parameters or {})
             
             # Calculate indicators
+            logger.info("Calculating indicators...")
             df = strategy.calculate_indicators(df)
             
+            if df.empty:
+                logger.error("DataFrame is empty after calculating indicators")
+                raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
+            
             # Run simulation
+            logger.info("Running trading simulation...")
             results = self._simulate_trading(
                 df,
                 strategy,
                 initial_balance,
                 symbol
             )
+            
+            logger.info(f"Simulation complete. Generated {len(results['trades'])} trades")
             
             # Calculate metrics
             metrics = self._calculate_metrics(results, initial_balance)
@@ -131,7 +148,8 @@ class BacktestEngine:
             
         except Exception as e:
             logger.error(f"Error running backtest: {e}", exc_info=True)
-            return {}
+            # Re-raise the exception so it can be handled by the router
+            raise
     
     def _simulate_trading(
         self,
@@ -171,30 +189,44 @@ class BacktestEngine:
             # In reality, you'd need historical options data
             options_multiplier = 0.1  # Simplified: option costs 10% of stock price
             option_price = current_price * options_multiplier
-            
+
+            # Determine option type based on signal
+            # BUY signal = bullish = buy CALL options
+            # SELL signal = bearish = buy PUT options
+            option_type = 'CALL' if signal == 'BUY' else 'PUT' if signal == 'SELL' else None
+
+            # Calculate approximate strike price (ATM - at the money)
+            strike_price = round(current_price)
+
             # Process signal
             if signal == 'BUY' and position is None:
                 # Calculate position size (10% of balance)
                 position_value = balance * 0.1
                 num_contracts = int(position_value / (option_price * 100))
-                
+
                 if num_contracts > 0:
                     cost = num_contracts * option_price * 100
                     balance -= cost
-                    
+
                     position = {
                         'entry_price': option_price,
                         'entry_date': current_date,
                         'num_contracts': num_contracts,
-                        'stock_price_at_entry': current_price
+                        'stock_price_at_entry': current_price,
+                        'option_type': 'CALL',
+                        'strike_price': strike_price
                     }
-                    
+
                     trades.append({
                         'date': str(current_date),
                         'action': 'BUY',
-                        'price': option_price,
+                        'signal_type': 'BUY',
                         'stock_price': current_price,
+                        'option_type': 'CALL',
+                        'strike_price': strike_price,
+                        'option_price': option_price,
                         'quantity': num_contracts,
+                        'total_cost': cost,
                         'balance': balance
                     })
             
@@ -203,23 +235,33 @@ class BacktestEngine:
                 exit_price = option_price
                 proceeds = position['num_contracts'] * exit_price * 100
                 balance += proceeds
-                
+
                 # Calculate P&L
                 cost = position['num_contracts'] * position['entry_price'] * 100
                 pnl = proceeds - cost
                 pnl_pct = (pnl / cost) * 100 if cost > 0 else 0
-                
+
                 trades.append({
                     'date': str(current_date),
                     'action': 'SELL',
-                    'price': exit_price,
+                    'signal_type': 'SELL',
                     'stock_price': current_price,
+                    'option_type': position['option_type'],
+                    'strike_price': position['strike_price'],
+                    'option_price': exit_price,
                     'quantity': position['num_contracts'],
+                    'total_proceeds': proceeds,
                     'balance': balance,
+                    # Entry details for reference
+                    'entry_date': str(position['entry_date']),
+                    'entry_stock_price': position['stock_price_at_entry'],
+                    'entry_option_price': position['entry_price'],
+                    'entry_cost': cost,
+                    # P&L
                     'pnl': pnl,
                     'pnl_pct': pnl_pct
                 })
-                
+
                 position = None
             
             # Calculate current equity
@@ -236,20 +278,31 @@ class BacktestEngine:
         
         # Close any open position at end
         if position is not None:
-            final_price = float(df.iloc[-1]['close']) * options_multiplier
+            final_stock_price = float(df.iloc[-1]['close'])
+            final_price = final_stock_price * options_multiplier
             proceeds = position['num_contracts'] * final_price * 100
             balance += proceeds
-            
+
             cost = position['num_contracts'] * position['entry_price'] * 100
             pnl = proceeds - cost
-            
+
             trades.append({
                 'date': str(df.iloc[-1].get('date', df.iloc[-1].get('datetime', len(df)-1))),
                 'action': 'SELL',
-                'price': final_price,
-                'stock_price': float(df.iloc[-1]['close']),
+                'signal_type': 'CLOSE_EOD',  # End of data period
+                'stock_price': final_stock_price,
+                'option_type': position['option_type'],
+                'strike_price': position['strike_price'],
+                'option_price': final_price,
                 'quantity': position['num_contracts'],
+                'total_proceeds': proceeds,
                 'balance': balance,
+                # Entry details for reference
+                'entry_date': str(position['entry_date']),
+                'entry_stock_price': position['stock_price_at_entry'],
+                'entry_option_price': position['entry_price'],
+                'entry_cost': cost,
+                # P&L
                 'pnl': pnl,
                 'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0
             })
