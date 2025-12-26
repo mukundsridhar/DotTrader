@@ -304,8 +304,12 @@ class BacktestEngine:
         max_drawdown = self._calculate_max_drawdown(equity_values)
         
         # Sharpe ratio (simplified - assuming daily returns)
-        returns = np.diff(equity_values) / equity_values[:-1] if len(equity_values) > 1 else []
-        sharpe_ratio = (np.mean(returns) / np.std(returns)) * np.sqrt(252) if len(returns) > 0 and np.std(returns) > 0 else 0
+        if len(equity_values) > 1:
+            returns = np.diff(equity_values) / np.array(equity_values[:-1])
+            std_returns = np.std(returns)
+            sharpe_ratio = (np.mean(returns) / std_returns) * np.sqrt(252) if len(returns) > 0 and std_returns > 0 else 0
+        else:
+            sharpe_ratio = 0
         
         return {
             'total_return': total_return,
