@@ -26,7 +26,9 @@ function Backtesting() {
     start_date: defaultDates.start,
     end_date: defaultDates.end,
     initial_balance: 100000,
-    timeframe: '1d'
+    timeframe: '1d',
+    options_dte: 365,  // Days to expiration for options (default 1 year)
+    position_size_pct: 10  // Percentage of balance to use per trade (default 10%)
   })
   
   const [backtestResult, setBacktestResult] = useState(null)
@@ -187,6 +189,45 @@ function Backtesting() {
                 <option value="15m">15 Minutes</option>
                 <option value="5m">5 Minutes</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Options DTE (Days)
+              </label>
+              <input
+                type="number"
+                name="options_dte"
+                value={formData.options_dte}
+                onChange={handleInputChange}
+                min="1"
+                max="730"
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Days to expiration for options (45 = ~1.5 months, 365 = 1 year LEAPS)
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Position Size (%)
+              </label>
+              <input
+                type="number"
+                name="position_size_pct"
+                value={formData.position_size_pct}
+                onChange={handleInputChange}
+                min="1"
+                max="100"
+                step="0.1"
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Percentage of account balance to use per trade (10% = conservative, 25% = moderate, 50% = aggressive)
+              </p>
             </div>
           </div>
 
@@ -374,6 +415,8 @@ function Backtesting() {
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Price</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Option</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Strike</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DTE</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Option Price</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contracts</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
@@ -427,6 +470,20 @@ function Backtesting() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           ${trade.strike_price}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {trade.expiry_date ? (() => {
+                            try {
+                              const date = new Date(trade.expiry_date)
+                              if (isNaN(date.getTime())) return trade.expiry_date
+                              return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            } catch {
+                              return trade.expiry_date
+                            }
+                          })() : '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {trade.days_to_expiry !== undefined ? `${trade.days_to_expiry}d` : '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           ${trade.option_price?.toFixed(2)}

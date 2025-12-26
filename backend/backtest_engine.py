@@ -41,11 +41,13 @@ class BacktestEngine:
         end_date: datetime,
         initial_balance: float = 100000.0,
         timeframe: str = "1h",
-        parameters: Dict[str, Any] = None
+        parameters: Dict[str, Any] = None,
+        options_dte: int = 365,  # Days to expiration for options (default 1 year)
+        position_size_pct: float = 10.0  # Percentage of balance to use per trade (default 10%)
     ) -> Dict[str, Any]:
         """
         Run backtest for a strategy.
-        
+
         Args:
             symbol: Stock symbol to backtest
             strategy_name: Name of strategy
@@ -53,8 +55,10 @@ class BacktestEngine:
             end_date: End date for backtest
             initial_balance: Starting capital
             timeframe: Data timeframe
+            options_dte: Days to expiration for options contracts (default 365 for 1-year LEAPS)
+            position_size_pct: Percentage of account balance to use per trade (default 10%)
             parameters: Strategy parameters
-            
+
         Returns:
             Dict: Backtest results with metrics
         """
@@ -132,12 +136,14 @@ class BacktestEngine:
                 raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
             
             # Run simulation
-            logger.info("Running trading simulation...")
+            logger.info(f"Running trading simulation with {options_dte} DTE options and {position_size_pct}% position sizing...")
             results = self._simulate_trading(
                 df,
                 strategy,
                 initial_balance,
-                symbol
+                symbol,
+                options_dte,
+                position_size_pct
             )
             
             logger.info(f"Simulation complete. Generated {len(results['trades'])} trades")
@@ -176,7 +182,9 @@ class BacktestEngine:
         df: pd.DataFrame,
         strategy: Any,
         initial_balance: float,
-        symbol: str
+        symbol: str,
+        options_dte: int = 365,
+        position_size_pct: float = 10.0
     ) -> Dict[str, Any]:
         """
         Simulate trading on historical data.
@@ -186,6 +194,8 @@ class BacktestEngine:
             strategy: Strategy instance
             initial_balance: Starting capital
             symbol: Stock symbol
+            options_dte: Days to expiration for options
+            position_size_pct: Percentage of balance to use per trade
 
         Returns:
             Dict: Simulation results
@@ -249,14 +259,14 @@ class BacktestEngine:
             current_volatility = historical_volatility.iloc[i] if i < len(historical_volatility) else 0.3
 
             # Determine option parameters
-            # For new positions: use 45 DTE (days to expiration)
+            # For new positions: use configured DTE (days to expiration)
             # For existing positions: track remaining DTE
             if position is None:
                 # Setting up for potential new position
                 strike_price = get_atm_strike(current_price, strike_interval=5.0)
                 expiry_date, days_to_expiry = get_days_to_expiration(
                     pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date,
-                    target_days=45
+                    target_days=options_dte
                 )
             else:
                 # Use existing position parameters
@@ -284,8 +294,8 @@ class BacktestEngine:
 
             # Process signal
             if signal == 'BUY' and position is None:
-                # Calculate position size (10% of balance)
-                position_value = balance * 0.1
+                # Calculate position size based on configured percentage
+                position_value = balance * (position_size_pct / 100.0)
                 num_contracts = int(position_value / (option_price * 100))
 
                 if num_contracts > 0:
@@ -313,9 +323,17 @@ class BacktestEngine:
                     else:
                         date_str = str(current_date)
 
+                    # Format expiry date
+                    if hasattr(expiry_date, 'isoformat'):
+                        expiry_str = expiry_date.isoformat()
+                    elif hasattr(expiry_date, 'strftime'):
+                        expiry_str = expiry_date.strftime('%Y-%m-%d')
+                    else:
+                        expiry_str = str(expiry_date)
+
                     logger.info(f"BUY trade - Stock: ${current_price:.2f}, Strike: ${strike_price:.2f}, "
-                               f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, Vol: {current_volatility:.2%}, "
-                               f"Contracts: {num_contracts}")
+                               f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, Expiry: {expiry_str}, "
+                               f"Vol: {current_volatility:.2%}, Contracts: {num_contracts}")
 
                     trades.append({
                         'date': date_str,
@@ -329,6 +347,7 @@ class BacktestEngine:
                         'total_cost': cost,
                         'balance': balance,
                         'days_to_expiry': days_to_expiry,
+                        'expiry_date': expiry_str,
                         'implied_volatility': current_volatility
                     })
             
@@ -370,9 +389,18 @@ class BacktestEngine:
                 else:
                     entry_date_str = str(entry_date_obj)
 
+                # Format expiry date from position
+                expiry_ts = position.get('expiry_date')
+                if hasattr(expiry_ts, 'isoformat'):
+                    expiry_str = expiry_ts.isoformat()
+                elif hasattr(expiry_ts, 'strftime'):
+                    expiry_str = expiry_ts.strftime('%Y-%m-%d')
+                else:
+                    expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
+
                 logger.info(f"SELL trade - Stock: ${current_price:.2f}, Strike: ${position['strike_price']:.2f}, "
                            f"Option: ${exit_price:.2f} (entry: ${position['entry_price']:.2f}), "
-                           f"DTE: {days_to_expiry}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
+                           f"DTE: {days_to_expiry}, Expiry: {expiry_str}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
 
                 trades.append({
                     'date': exit_date_str,
@@ -394,6 +422,7 @@ class BacktestEngine:
                     'pnl': pnl,
                     'pnl_pct': pnl_pct,
                     'days_to_expiry': days_to_expiry,
+                    'expiry_date': expiry_str,
                     'implied_volatility': current_volatility
                 })
 
@@ -420,8 +449,29 @@ class BacktestEngine:
         # Close any open position at end
         if position is not None:
             final_stock_price = float(df.iloc[-1]['close'])
-            final_price = final_stock_price * options_multiplier
-            proceeds = position['num_contracts'] * final_price * 100
+
+            # Calculate final option price using Black-Scholes
+            final_volatility = historical_volatility.iloc[-1] if len(historical_volatility) > 0 else 0.3
+
+            # Get final date and calculate remaining DTE
+            final_index_value = df.index[len(df) - 1]
+            if isinstance(final_index_value, pd.Timestamp):
+                final_date_ts = final_index_value.tz_localize(None) if final_index_value.tz is not None else final_index_value
+            else:
+                final_date_ts = pd.Timestamp(final_index_value)
+
+            expiry_ts = position['expiry_date']
+            final_days_to_expiry = max((expiry_ts - final_date_ts).days, 1)
+
+            final_option_price = self.options_pricer.get_option_price(
+                stock_price=final_stock_price,
+                strike_price=position['strike_price'],
+                days_to_expiration=final_days_to_expiry,
+                volatility=final_volatility,
+                option_type=position['option_type']
+            )
+
+            proceeds = position['num_contracts'] * final_option_price * 100
             balance += proceeds
 
             cost = position['num_contracts'] * position['entry_price'] * 100
@@ -454,6 +504,15 @@ class BacktestEngine:
             else:
                 entry_date_str = str(entry_date_obj)
 
+            # Format expiry date from position
+            expiry_ts = position.get('expiry_date')
+            if hasattr(expiry_ts, 'isoformat'):
+                expiry_str = expiry_ts.isoformat()
+            elif hasattr(expiry_ts, 'strftime'):
+                expiry_str = expiry_ts.strftime('%Y-%m-%d')
+            else:
+                expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
+
             trades.append({
                 'date': final_date_str,
                 'action': 'SELL',
@@ -461,7 +520,7 @@ class BacktestEngine:
                 'stock_price': final_stock_price,
                 'option_type': position['option_type'],
                 'strike_price': position['strike_price'],
-                'option_price': final_price,
+                'option_price': final_option_price,
                 'quantity': position['num_contracts'],
                 'total_proceeds': proceeds,
                 'balance': balance,
@@ -472,7 +531,10 @@ class BacktestEngine:
                 'entry_cost': cost,
                 # P&L
                 'pnl': pnl,
-                'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0
+                'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0,
+                'days_to_expiry': final_days_to_expiry,
+                'expiry_date': expiry_str,
+                'implied_volatility': final_volatility
             })
         
         # Debug logging
