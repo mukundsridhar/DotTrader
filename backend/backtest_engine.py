@@ -636,9 +636,28 @@ class BacktestEngine:
         trades = results['trades']
         equity_curve = results['equity_curve']
         final_balance = results['final_balance']
-        
-        # Total return
+
+        # Total return (based on entire account balance)
         total_return = ((final_balance - initial_balance) / initial_balance) * 100
+        total_return_dollars = final_balance - initial_balance
+
+        # Calculate capital efficiency return (return based on max capital deployed)
+        # Track the maximum capital deployed at any point during the backtest
+        max_capital_deployed = 0
+        current_position_cost = 0
+
+        for trade in trades:
+            if trade['action'] == 'BUY':
+                # Add this buy to current position cost
+                current_position_cost += trade.get('total_cost', 0)
+                # Track the max
+                max_capital_deployed = max(max_capital_deployed, current_position_cost)
+            elif trade['action'] == 'SELL':
+                # Position closed, reset current cost
+                current_position_cost = 0
+
+        # Calculate return on capital employed (ROCE)
+        capital_efficiency_return = ((total_return_dollars) / max_capital_deployed * 100) if max_capital_deployed > 0 else 0
         
         # Win rate
         winning_trades = [t for t in trades if t.get('pnl', 0) > 0]
@@ -671,7 +690,11 @@ class BacktestEngine:
         
         return {
             'total_return': total_return,
+            'total_return_dollars': total_return_dollars,
+            'capital_efficiency_return': capital_efficiency_return,
+            'max_capital_deployed': max_capital_deployed,
             'final_balance': final_balance,
+            'initial_balance': initial_balance,
             'total_trades': total_closed_trades,
             'win_rate': win_rate,
             'avg_win': avg_win,

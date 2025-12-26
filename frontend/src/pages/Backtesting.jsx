@@ -324,51 +324,117 @@ function Backtesting() {
         <div className="space-y-6">
           {/* Metrics Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Total Return</p>
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Total Return (Account)
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className={`text-2xl font-bold ${backtestResult.metrics.total_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 {backtestResult.metrics.total_return?.toFixed(2)}%
               </p>
+              <p className="text-xs text-gray-400 mt-1">
+                ${backtestResult.metrics.total_return_dollars?.toFixed(2) || '0.00'}
+              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Percentage return based on your entire account balance (initial: ${backtestResult.metrics.initial_balance?.toLocaleString() || '0'}).
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Win Rate</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Return on Capital
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
+              <p className={`text-2xl font-bold ${backtestResult.metrics.capital_efficiency_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {backtestResult.metrics.capital_efficiency_return?.toFixed(2)}%
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                Max deployed: ${backtestResult.metrics.max_capital_deployed?.toFixed(2) || '0.00'}
+              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Return based on maximum capital actually deployed in positions. Shows capital efficiency - how well you used the money you risked.
+              </div>
+            </div>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Win Rate
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.win_rate?.toFixed(1)}%
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Percentage of trades that resulted in profit. Higher is generally better, but doesn't tell the full story without profit factor.
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Total Trades</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Total Trades
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.total_trades}
               </p>
-            </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Max Drawdown</p>
-              <p className="text-2xl font-bold text-red-600">
-                {backtestResult.metrics.max_drawdown?.toFixed(2)}%
-              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Total number of closed positions (SELL orders). More trades generally means more statistical significance.
+              </div>
             </div>
           </div>
 
           {/* Additional Metrics */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Profit Factor</p>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Max Drawdown
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
+              <p className="text-2xl font-bold text-red-600">
+                {backtestResult.metrics.max_drawdown?.toFixed(2)}%
+              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Maximum peak-to-trough decline in account value during the backtest. Lower is better - shows worst-case scenario risk.
+              </div>
+            </div>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Profit Factor
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.profit_factor?.toFixed(2) || 'N/A'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Ratio of gross profits to gross losses. A value above 1.0 means profitable strategy. Higher is better (e.g., 2.0 = $2 won for every $1 lost).
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Avg Win</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Avg Win
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-green-600">
                 ${backtestResult.metrics.avg_win?.toFixed(2) || '0.00'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Average profit per winning trade. Compare with average loss to understand risk-reward ratio of the strategy.
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Avg Loss</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Avg Loss
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-red-600">
                 ${backtestResult.metrics.avg_loss?.toFixed(2) || '0.00'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Average loss per losing trade. A strategy with low win rate can still be profitable if avg win is much larger than avg loss.
+              </div>
             </div>
           </div>
 
