@@ -449,8 +449,11 @@ class TradingEngine:
                     # Estimate current options price (simplified)
                     # In real implementation, fetch actual options price
                     current_stock_price = float(df.iloc[-1]['close'])
-                    price_change_pct = (current_stock_price - position.entry_price) / position.entry_price
-                    estimated_option_price = position.entry_price * (1 + price_change_pct * 2)  # Options have higher sensitivity
+                    if position.entry_price and position.entry_price > 0:
+                        price_change_pct = (current_stock_price - position.entry_price) / position.entry_price
+                        estimated_option_price = position.entry_price * (1 + price_change_pct * 2)  # Options have higher sensitivity
+                    else:
+                        estimated_option_price = current_stock_price * 0.1  # Fallback estimation
                     
                     position.current_price = estimated_option_price
                     position.unrealized_pnl = (estimated_option_price - position.entry_price) * position.quantity * 100

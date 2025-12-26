@@ -2,6 +2,7 @@
 Trading control API router.
 """
 
+import asyncio
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
@@ -69,8 +70,4 @@ async def place_manual_order(db: AsyncSession = Depends(get_db)):
     """Place a manual order."""
     # TODO: Implement manual order placement
     raise HTTPException(status_code=501, detail="Manual order placement not yet implemented")
-
-
-import asyncio
-
 

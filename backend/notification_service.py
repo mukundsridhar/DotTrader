@@ -91,7 +91,7 @@ Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
         
         subject = f"Signal: {signal_type} {symbol}"
         
-        indicators_str = "\n".join([f"- {k}: {v:.2f}" for k, v in indicators.items()])
+        indicators_str = "\n".join([f"- {k}: {v:.2f}" for k, v in indicators.items() if v is not None])
         
         message = f"""
 Signal Notification
