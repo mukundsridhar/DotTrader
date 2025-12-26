@@ -43,7 +43,8 @@ class BacktestEngine:
         timeframe: str = "1h",
         parameters: Dict[str, Any] = None,
         options_dte: int = 365,  # Days to expiration for options (default 1 year)
-        position_size_pct: float = 10.0  # Percentage of balance to use per trade (default 10%)
+        max_position_size_pct: float = 10.0,  # Maximum position size as % of balance
+        scale_in_aggression: float = 100.0  # Scale-in aggression: 20% (least) to 100% (most)
     ) -> Dict[str, Any]:
         """
         Run backtest for a strategy.
@@ -56,7 +57,8 @@ class BacktestEngine:
             initial_balance: Starting capital
             timeframe: Data timeframe
             options_dte: Days to expiration for options contracts (default 365 for 1-year LEAPS)
-            position_size_pct: Percentage of account balance to use per trade (default 10%)
+            max_position_size_pct: Maximum position size as % of balance (default 10%)
+            scale_in_aggression: Percentage of max position per buy (20-100%, default 100%)
             parameters: Strategy parameters
 
         Returns:
@@ -136,14 +138,15 @@ class BacktestEngine:
                 raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
             
             # Run simulation
-            logger.info(f"Running trading simulation with {options_dte} DTE options and {position_size_pct}% position sizing...")
+            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression...")
             results = self._simulate_trading(
                 df,
                 strategy,
                 initial_balance,
                 symbol,
                 options_dte,
-                position_size_pct
+                max_position_size_pct,
+                scale_in_aggression
             )
             
             logger.info(f"Simulation complete. Generated {len(results['trades'])} trades")
@@ -184,10 +187,11 @@ class BacktestEngine:
         initial_balance: float,
         symbol: str,
         options_dte: int = 365,
-        position_size_pct: float = 10.0
+        max_position_size_pct: float = 10.0,
+        scale_in_aggression: float = 100.0
     ) -> Dict[str, Any]:
         """
-        Simulate trading on historical data.
+        Simulate trading on historical data with scale-in capability.
 
         Args:
             df: Historical price data with indicators
@@ -195,13 +199,14 @@ class BacktestEngine:
             initial_balance: Starting capital
             symbol: Stock symbol
             options_dte: Days to expiration for options
-            position_size_pct: Percentage of balance to use per trade
+            max_position_size_pct: Maximum position size as % of balance
+            scale_in_aggression: Percentage of max position per buy (20-100%)
 
         Returns:
             Dict: Simulation results
         """
         balance = initial_balance
-        position = None
+        position = None  # Will track accumulated position with multiple entries
         trades = []
         equity_curve = []
 
@@ -292,64 +297,108 @@ class BacktestEngine:
             else:
                 option_price = 0
 
-            # Process signal
-            if signal == 'BUY' and position is None:
-                # Calculate position size based on configured percentage
-                position_value = balance * (position_size_pct / 100.0)
-                num_contracts = int(position_value / (option_price * 100))
+            # Process BUY signal - with scale-in logic
+            if signal == 'BUY':
+                # Calculate maximum position value allowed
+                max_position_value = balance * (max_position_size_pct / 100.0)
 
-                if num_contracts > 0:
-                    cost = num_contracts * option_price * 100
-                    balance -= cost
+                # Calculate current position value (if any)
+                current_position_value = 0
+                if position is not None:
+                    # Mark to market current position
+                    current_position_value = position['num_contracts'] * option_price * 100
 
-                    # Store WT2 value at entry for profit target tracking
-                    entry_wt2 = float(current_df.iloc[-1]['wt2']) if 'wt2' in current_df.columns else None
+                # Calculate remaining capacity for this position
+                remaining_capacity = max_position_value - current_position_value
 
-                    position = {
-                        'entry_price': option_price,
-                        'entry_date': current_date,
-                        'num_contracts': num_contracts,
-                        'stock_price_at_entry': current_price,
-                        'option_type': 'CALL',
-                        'strike_price': strike_price,
-                        'entry_wt2': entry_wt2,
-                        'expiry_date': expiry_date,  # Store expiry for DTE tracking
-                        'entry_volatility': current_volatility
-                    }
+                if remaining_capacity > 0:
+                    # Calculate size of this buy based on scale-in aggression
+                    # Aggression determines what % of MAX position to buy each time
+                    buy_size_pct = scale_in_aggression / 100.0  # 0.2 to 1.0
+                    this_buy_value = max_position_value * buy_size_pct
 
-                    # Format date properly for JSON storage
-                    if hasattr(current_date, 'isoformat'):
-                        date_str = current_date.isoformat()
-                    else:
-                        date_str = str(current_date)
+                    # Don't exceed remaining capacity
+                    this_buy_value = min(this_buy_value, remaining_capacity)
 
-                    # Format expiry date
-                    if hasattr(expiry_date, 'isoformat'):
-                        expiry_str = expiry_date.isoformat()
-                    elif hasattr(expiry_date, 'strftime'):
-                        expiry_str = expiry_date.strftime('%Y-%m-%d')
-                    else:
-                        expiry_str = str(expiry_date)
+                    # Calculate number of contracts for this buy
+                    num_contracts = int(this_buy_value / (option_price * 100))
 
-                    logger.info(f"BUY trade - Stock: ${current_price:.2f}, Strike: ${strike_price:.2f}, "
-                               f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, Expiry: {expiry_str}, "
-                               f"Vol: {current_volatility:.2%}, Contracts: {num_contracts}")
+                    if num_contracts > 0:
+                        cost = num_contracts * option_price * 100
+                        balance -= cost
 
-                    trades.append({
-                        'date': date_str,
-                        'action': 'BUY',
-                        'signal_type': 'BUY',
-                        'stock_price': current_price,
-                        'option_type': 'CALL',
-                        'strike_price': strike_price,
-                        'option_price': option_price,
-                        'quantity': num_contracts,
-                        'total_cost': cost,
-                        'balance': balance,
-                        'days_to_expiry': days_to_expiry,
-                        'expiry_date': expiry_str,
-                        'implied_volatility': current_volatility
-                    })
+                        # Store WT2 value at first entry for profit target tracking
+                        entry_wt2 = float(current_df.iloc[-1]['wt2']) if 'wt2' in current_df.columns else None
+
+                        if position is None:
+                            # First entry - create new position
+                            position = {
+                                'entries': [],  # Track all entries
+                                'num_contracts': num_contracts,
+                                'total_cost': cost,
+                                'option_type': 'CALL',
+                                'strike_price': strike_price,
+                                'entry_wt2': entry_wt2,
+                                'expiry_date': expiry_date,
+                                'first_entry_date': current_date
+                            }
+                        else:
+                            # Scaling in - add to existing position
+                            position['num_contracts'] += num_contracts
+                            position['total_cost'] += cost
+
+                        # Record this entry
+                        position['entries'].append({
+                            'date': current_date,
+                            'stock_price': current_price,
+                            'option_price': option_price,
+                            'num_contracts': num_contracts,
+                            'cost': cost,
+                            'volatility': current_volatility
+                        })
+
+                        # Calculate average entry price
+                        avg_entry_price = position['total_cost'] / (position['num_contracts'] * 100)
+
+                        # Format dates
+                        if hasattr(current_date, 'isoformat'):
+                            date_str = current_date.isoformat()
+                        else:
+                            date_str = str(current_date)
+
+                        if hasattr(expiry_date, 'isoformat'):
+                            expiry_str = expiry_date.isoformat()
+                        elif hasattr(expiry_date, 'strftime'):
+                            expiry_str = expiry_date.strftime('%Y-%m-%d')
+                        else:
+                            expiry_str = str(expiry_date)
+
+                        is_scale_in = len(position['entries']) > 1
+
+                        logger.info(f"{'SCALE-IN' if is_scale_in else 'INITIAL'} BUY - "
+                                   f"Stock: ${current_price:.2f}, Strike: ${strike_price:.2f}, "
+                                   f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, "
+                                   f"Contracts: +{num_contracts} (Total: {position['num_contracts']}), "
+                                   f"Avg Entry: ${avg_entry_price:.2f}")
+
+                        trades.append({
+                            'date': date_str,
+                            'action': 'BUY',
+                            'signal_type': 'SCALE_IN' if is_scale_in else 'INITIAL_BUY',
+                            'stock_price': current_price,
+                            'option_type': 'CALL',
+                            'strike_price': strike_price,
+                            'option_price': option_price,
+                            'quantity': num_contracts,
+                            'total_cost': cost,
+                            'balance': balance,
+                            'days_to_expiry': days_to_expiry,
+                            'expiry_date': expiry_str,
+                            'implied_volatility': current_volatility,
+                            'cumulative_contracts': position['num_contracts'],
+                            'avg_entry_price': avg_entry_price,
+                            'entry_number': len(position['entries'])
+                        })
             
             # Modified SELL logic: allow SELL if crossdown occurs and WT2 moved +30 from entry
             # even if absolute WT2 value is below +10
@@ -367,15 +416,18 @@ class BacktestEngine:
 
             # Exit position on regular SELL signal OR modified sell (crossdown with +30 move)
             if (signal == 'SELL' or modified_sell_signal) and position is not None:
-                # Exit position
+                # Exit entire accumulated position
                 exit_price = option_price
                 proceeds = position['num_contracts'] * exit_price * 100
                 balance += proceeds
 
-                # Calculate P&L
-                cost = position['num_contracts'] * position['entry_price'] * 100
+                # Calculate P&L based on total cost of all entries
+                cost = position['total_cost']
                 pnl = proceeds - cost
                 pnl_pct = (pnl / cost) * 100 if cost > 0 else 0
+
+                # Calculate average entry price for logging
+                avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
 
                 # Format dates properly
                 if hasattr(current_date, 'isoformat'):
@@ -383,7 +435,8 @@ class BacktestEngine:
                 else:
                     exit_date_str = str(current_date)
 
-                entry_date_obj = position['entry_date']
+                # Use first entry date
+                entry_date_obj = position['first_entry_date']
                 if hasattr(entry_date_obj, 'isoformat'):
                     entry_date_str = entry_date_obj.isoformat()
                 else:
@@ -398,8 +451,13 @@ class BacktestEngine:
                 else:
                     expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
 
+                # Get first entry details
+                first_entry = position['entries'][0] if position['entries'] else {}
+                first_stock_price = first_entry.get('stock_price', 0)
+
                 logger.info(f"SELL trade - Stock: ${current_price:.2f}, Strike: ${position['strike_price']:.2f}, "
-                           f"Option: ${exit_price:.2f} (entry: ${position['entry_price']:.2f}), "
+                           f"Option: ${exit_price:.2f} (avg entry: ${avg_entry_price:.2f}), "
+                           f"Contracts: {position['num_contracts']} ({len(position['entries'])} entries), "
                            f"DTE: {days_to_expiry}, Expiry: {expiry_str}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
 
                 trades.append({
@@ -415,15 +473,18 @@ class BacktestEngine:
                     'balance': balance,
                     # Entry details for reference
                     'entry_date': entry_date_str,
-                    'entry_stock_price': position['stock_price_at_entry'],
-                    'entry_option_price': position['entry_price'],
+                    'entry_stock_price': first_stock_price,
+                    'entry_option_price': avg_entry_price,
                     'entry_cost': cost,
                     # P&L
                     'pnl': pnl,
                     'pnl_pct': pnl_pct,
                     'days_to_expiry': days_to_expiry,
                     'expiry_date': expiry_str,
-                    'implied_volatility': current_volatility
+                    'implied_volatility': current_volatility,
+                    # Scale-in details
+                    'num_entries': len(position['entries']),
+                    'avg_entry_price': avg_entry_price
                 })
 
                 position = None
@@ -474,7 +535,8 @@ class BacktestEngine:
             proceeds = position['num_contracts'] * final_option_price * 100
             balance += proceeds
 
-            cost = position['num_contracts'] * position['entry_price'] * 100
+            # Use total_cost from all accumulated entries
+            cost = position['total_cost']
             pnl = proceeds - cost
 
             # Get final date properly - use the same approach as in the loop
@@ -498,7 +560,8 @@ class BacktestEngine:
             else:
                 final_date_str = str(final_date)
 
-            entry_date_obj = position['entry_date']
+            # Use first entry date
+            entry_date_obj = position['first_entry_date']
             if hasattr(entry_date_obj, 'isoformat'):
                 entry_date_str = entry_date_obj.isoformat()
             else:
@@ -513,6 +576,11 @@ class BacktestEngine:
             else:
                 expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
 
+            # Get first entry details and calculate average entry price
+            first_entry = position['entries'][0] if position['entries'] else {}
+            first_stock_price = first_entry.get('stock_price', 0)
+            avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
+
             trades.append({
                 'date': final_date_str,
                 'action': 'SELL',
@@ -526,15 +594,18 @@ class BacktestEngine:
                 'balance': balance,
                 # Entry details for reference
                 'entry_date': entry_date_str,
-                'entry_stock_price': position['stock_price_at_entry'],
-                'entry_option_price': position['entry_price'],
+                'entry_stock_price': first_stock_price,
+                'entry_option_price': avg_entry_price,
                 'entry_cost': cost,
                 # P&L
                 'pnl': pnl,
                 'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0,
                 'days_to_expiry': final_days_to_expiry,
                 'expiry_date': expiry_str,
-                'implied_volatility': final_volatility
+                'implied_volatility': final_volatility,
+                # Scale-in details
+                'num_entries': len(position['entries']),
+                'avg_entry_price': avg_entry_price
             })
         
         # Debug logging
