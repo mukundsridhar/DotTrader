@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.models import BacktestResult
 from backend.signal_engine import SignalEngine
 from backend.utils.logger import get_logger
+from backend.options_pricing import BlackScholesOptionsPricer, get_atm_strike, get_days_to_expiration
 
 logger = get_logger(__name__)
 
@@ -24,12 +25,13 @@ class BacktestEngine:
     def __init__(self, db_session: AsyncSession):
         """
         Initialize backtest engine.
-        
+
         Args:
             db_session: Database session
         """
         self.db_session = db_session
         self.signal_engine = SignalEngine(db_session)
+        self.options_pricer = BlackScholesOptionsPricer(risk_free_rate=0.045)  # 4.5% for 2024-2025
     
     async def run_backtest(
         self,
@@ -178,13 +180,13 @@ class BacktestEngine:
     ) -> Dict[str, Any]:
         """
         Simulate trading on historical data.
-        
+
         Args:
             df: Historical price data with indicators
             strategy: Strategy instance
             initial_balance: Starting capital
             symbol: Stock symbol
-            
+
         Returns:
             Dict: Simulation results
         """
@@ -192,7 +194,12 @@ class BacktestEngine:
         position = None
         trades = []
         equity_curve = []
-        
+
+        # Calculate historical volatility for the entire period
+        historical_volatility = self.options_pricer.calculate_historical_volatility(
+            df['close'], window=30
+        )
+
         # Debug: Count signals generated
         signal_counts = {'BUY': 0, 'SELL': 0, 'HOLD': 0}
 
@@ -237,18 +244,43 @@ class BacktestEngine:
                     # Last resort - use string representation
                     current_date = actual_index_value
             
-            # Simulate options pricing (simplified)
-            # In reality, you'd need historical options data
-            options_multiplier = 0.1  # Simplified: option costs 10% of stock price
-            option_price = current_price * options_multiplier
+            # Black-Scholes options pricing
+            # Get current volatility
+            current_volatility = historical_volatility.iloc[i] if i < len(historical_volatility) else 0.3
+
+            # Determine option parameters
+            # For new positions: use 45 DTE (days to expiration)
+            # For existing positions: track remaining DTE
+            if position is None:
+                # Setting up for potential new position
+                strike_price = get_atm_strike(current_price, strike_interval=5.0)
+                expiry_date, days_to_expiry = get_days_to_expiration(
+                    pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date,
+                    target_days=45
+                )
+            else:
+                # Use existing position parameters
+                strike_price = position['strike_price']
+                # Calculate remaining days to expiration
+                current_ts = pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date
+                expiry_ts = position['expiry_date']
+                days_to_expiry = max((expiry_ts - current_ts).days, 1)  # At least 1 day
 
             # Determine option type based on signal
             # BUY signal = bullish = buy CALL options
-            # SELL signal = bearish = buy PUT options
-            option_type = 'CALL' if signal == 'BUY' else 'PUT' if signal == 'SELL' else None
+            option_type = 'CALL' if signal == 'BUY' or position else None
 
-            # Calculate approximate strike price (ATM - at the money)
-            strike_price = round(current_price)
+            # Calculate option price using Black-Scholes
+            if option_type:
+                option_price = self.options_pricer.get_option_price(
+                    stock_price=current_price,
+                    strike_price=strike_price,
+                    days_to_expiration=days_to_expiry,
+                    volatility=current_volatility,
+                    option_type=option_type
+                )
+            else:
+                option_price = 0
 
             # Process signal
             if signal == 'BUY' and position is None:
@@ -270,7 +302,9 @@ class BacktestEngine:
                         'stock_price_at_entry': current_price,
                         'option_type': 'CALL',
                         'strike_price': strike_price,
-                        'entry_wt2': entry_wt2
+                        'entry_wt2': entry_wt2,
+                        'expiry_date': expiry_date,  # Store expiry for DTE tracking
+                        'entry_volatility': current_volatility
                     }
 
                     # Format date properly for JSON storage
@@ -279,7 +313,9 @@ class BacktestEngine:
                     else:
                         date_str = str(current_date)
 
-                    logger.info(f"BUY trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={date_str}")
+                    logger.info(f"BUY trade - Stock: ${current_price:.2f}, Strike: ${strike_price:.2f}, "
+                               f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, Vol: {current_volatility:.2%}, "
+                               f"Contracts: {num_contracts}")
 
                     trades.append({
                         'date': date_str,
@@ -291,7 +327,9 @@ class BacktestEngine:
                         'option_price': option_price,
                         'quantity': num_contracts,
                         'total_cost': cost,
-                        'balance': balance
+                        'balance': balance,
+                        'days_to_expiry': days_to_expiry,
+                        'implied_volatility': current_volatility
                     })
             
             # Modified SELL logic: allow SELL if crossdown occurs and WT2 moved +30 from entry
@@ -332,7 +370,9 @@ class BacktestEngine:
                 else:
                     entry_date_str = str(entry_date_obj)
 
-                logger.info(f"SELL trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={exit_date_str}")
+                logger.info(f"SELL trade - Stock: ${current_price:.2f}, Strike: ${position['strike_price']:.2f}, "
+                           f"Option: ${exit_price:.2f} (entry: ${position['entry_price']:.2f}), "
+                           f"DTE: {days_to_expiry}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
 
                 trades.append({
                     'date': exit_date_str,
@@ -352,7 +392,9 @@ class BacktestEngine:
                     'entry_cost': cost,
                     # P&L
                     'pnl': pnl,
-                    'pnl_pct': pnl_pct
+                    'pnl_pct': pnl_pct,
+                    'days_to_expiry': days_to_expiry,
+                    'implied_volatility': current_volatility
                 })
 
                 position = None
