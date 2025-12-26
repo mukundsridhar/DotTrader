@@ -173,7 +173,7 @@ class VuManChuCipher_B:
         macd_max = macd.rolling(window=self.tc_length).max()
         
         stoch1 = 100 * (macd - macd_min) / (macd_max - macd_min + 1e-10)
-        stoch1 = stoch1.fillna(method='ffill')
+        stoch1 = stoch1.ffill()
         
         # Apply factor smoothing
         pf = pd.Series(index=src.index, dtype=float)
@@ -190,7 +190,7 @@ class VuManChuCipher_B:
         pf_max = pf.rolling(window=self.tc_length).max()
         
         stoch2 = 100 * (pf - pf_min) / (pf_max - pf_min + 1e-10)
-        stoch2 = stoch2.fillna(method='ffill')
+        stoch2 = stoch2.ffill()
         
         # Apply factor smoothing again
         tc = pd.Series(index=src.index, dtype=float)
