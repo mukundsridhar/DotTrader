@@ -1,0 +1,7 @@
+"""
+DotTrader - Automated Options Trading System
+"""
+
+__version__ = "1.0.0"
+
+
