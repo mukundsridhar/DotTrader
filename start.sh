@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# DotTrader Startup Script
-# This script starts both the backend and frontend in development mode
+# DotTrader Universal Startup Script
+# Works on macOS, Linux (Raspberry Pi), and Windows (Git Bash/WSL)
 
 set -e
 
@@ -9,26 +9,34 @@ set -e
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
+RED='\033[0;31m'
 NC='\033[0m' # No Color
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Detect OS
+detect_os() {
+    case "$(uname -s)" in
+        Darwin*)    echo "macos";;
+        Linux*)     echo "linux";;
+        CYGWIN*|MINGW*|MSYS*) echo "windows";;
+        *)          echo "unknown";;
+    esac
+}
+
+OS=$(detect_os)
+
 echo -e "${GREEN}=========================================${NC}"
 echo -e "${GREEN}   DotTrader Startup Script${NC}"
+echo -e "${GREEN}   Detected OS: $OS${NC}"
 echo -e "${GREEN}=========================================${NC}"
 echo ""
 
 # Check if .env exists
 if [ ! -f "$PROJECT_DIR/.env" ]; then
-    echo -e "${YELLOW}No .env file found. Creating from template...${NC}"
+    echo -e "${YELLOW}No .env file found. Creating default configuration...${NC}"
     
-    # Check if .env.example exists
-    if [ -f "$PROJECT_DIR/.env.example" ]; then
-        cp "$PROJECT_DIR/.env.example" "$PROJECT_DIR/.env"
-        echo -e "${GREEN}.env file created from template${NC}"
-    else
-        echo -e "${YELLOW}.env.example not found. Creating default .env file...${NC}"
-        cat > "$PROJECT_DIR/.env" << 'EOF'
+    cat > "$PROJECT_DIR/.env" << 'EOF'
 # DotTrader Configuration
 TRADING_MODE=paper
 CHECK_INTERVAL_SECONDS=300
@@ -53,16 +61,9 @@ LOG_FILE=logs/dottrader.log
 SECRET_KEY=change_this_in_production
 API_TOKEN=change_this_in_production
 EOF
-        echo -e "${GREEN}Default .env file created${NC}"
-    fi
-    
-    echo ""
-    echo -e "${YELLOW}⚠️  IMPORTANT: Configure your settings before trading!${NC}"
+    echo -e "${GREEN}Configuration file created${NC}"
     echo -e "${YELLOW}You can edit settings via the web interface (Settings page)${NC}"
-    echo -e "${YELLOW}or manually edit: $PROJECT_DIR/.env${NC}"
     echo ""
-    echo -e "${YELLOW}Press Enter to continue with default settings...${NC}"
-    read -r
 fi
 
 # Check if virtual environment exists
@@ -87,40 +88,48 @@ if [ ! -f "$PROJECT_DIR/dottrader.db" ]; then
 fi
 
 # Check if Node.js is installed
-if ! command -v node &> /dev/null; then
-    echo -e "${RED}=========================================${NC}"
-    echo -e "${RED}   Node.js Not Found!${NC}"
-    echo -e "${RED}=========================================${NC}"
-    echo ""
-    echo -e "${YELLOW}Node.js is required to run the frontend.${NC}"
-    echo ""
-    echo -e "${BLUE}Please install Node.js from:${NC}"
-    echo -e "  ${GREEN}https://nodejs.org/${NC}"
-    echo ""
-    echo -e "${YELLOW}Recommended version: LTS (18.x or 20.x)${NC}"
-    echo ""
-    echo -e "${BLUE}After installation, run this script again:${NC}"
-    echo -e "  ./start.sh"
-    echo ""
-    echo -e "${YELLOW}=========================================${NC}"
-    echo -e "${YELLOW}Backend will start, but frontend will be skipped.${NC}"
-    echo -e "${YELLOW}Press any key to continue with backend only...${NC}"
-    echo -e "${YELLOW}Or press Ctrl+C to exit and install Node.js.${NC}"
-    echo -e "${YELLOW}=========================================${NC}"
-    read -n 1 -s
-    SKIP_FRONTEND=true
-else
-    echo -e "${GREEN}Node.js found: $(node --version)${NC}"
+check_nodejs() {
+    if ! command -v node &> /dev/null; then
+        echo -e "${RED}=========================================${NC}"
+        echo -e "${RED}   Node.js Not Found!${NC}"
+        echo -e "${RED}=========================================${NC}"
+        echo ""
+        echo -e "${YELLOW}Node.js is required to run the frontend.${NC}"
+        echo ""
+        echo -e "${BLUE}Please install Node.js from:${NC}"
+        echo -e "  ${GREEN}https://nodejs.org/${NC}"
+        echo ""
+        echo -e "${YELLOW}Recommended version: LTS (18.x or 20.x)${NC}"
+        echo ""
+        echo -e "${BLUE}After installation, run this script again:${NC}"
+        echo -e "  ./start.sh"
+        echo ""
+        echo -e "${YELLOW}=========================================${NC}"
+        echo -e "${YELLOW}Backend will start, but frontend will be skipped.${NC}"
+        echo -e "${YELLOW}Press any key to continue with backend only...${NC}"
+        echo -e "${YELLOW}Or press Ctrl+C to exit and install Node.js.${NC}"
+        echo -e "${YELLOW}=========================================${NC}"
+        read -n 1 -s
+        return 1
+    else
+        echo -e "${GREEN}Node.js found: $(node --version)${NC}"
+        return 0
+    fi
+}
+
+NODE_AVAILABLE=false
+if check_nodejs; then
+    NODE_AVAILABLE=true
 fi
 
 # Check if frontend dependencies are installed
-if [ "$SKIP_FRONTEND" != true ]; then
+if [ "$NODE_AVAILABLE" = true ]; then
     if [ ! -d "$PROJECT_DIR/frontend/node_modules" ]; then
-        echo -e "${YELLOW}Frontend dependencies not found. Installing...${NC}"
+        echo -e "${YELLOW}Installing frontend dependencies...${NC}"
         cd "$PROJECT_DIR/frontend"
         npm install
-        cd "$PROJECT_DIR"
         echo -e "${GREEN}Frontend dependencies installed${NC}"
+        cd "$PROJECT_DIR"
     fi
 fi
 
@@ -128,21 +137,66 @@ echo ""
 echo -e "${BLUE}Starting DotTrader...${NC}"
 echo ""
 
-# Start backend in a new terminal
+# Function to start in new terminal based on OS
+start_backend() {
+    case $OS in
+        macos)
+            osascript -e "tell application \"Terminal\"
+                do script \"cd '$PROJECT_DIR' && source venv/bin/activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000\"
+            end tell" > /dev/null 2>&1
+            ;;
+        linux)
+            if command -v gnome-terminal &> /dev/null; then
+                gnome-terminal -- bash -c "cd '$PROJECT_DIR' && source venv/bin/activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000; exec bash"
+            elif command -v xterm &> /dev/null; then
+                xterm -e "cd '$PROJECT_DIR' && source venv/bin/activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000; bash" &
+            else
+                echo -e "${YELLOW}No terminal emulator found. Starting in background...${NC}"
+                cd "$PROJECT_DIR"
+                source venv/bin/activate
+                nohup uvicorn backend.main:app --host 0.0.0.0 --port 8000 > logs/backend.log 2>&1 &
+                echo $! > .backend.pid
+            fi
+            ;;
+        windows)
+            start cmd /k "cd /d $PROJECT_DIR && venv\\Scripts\\activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
+            ;;
+    esac
+}
+
+start_frontend() {
+    sleep 2
+    case $OS in
+        macos)
+            osascript -e "tell application \"Terminal\"
+                do script \"cd '$PROJECT_DIR/frontend' && npm run dev\"
+            end tell" > /dev/null 2>&1
+            ;;
+        linux)
+            if command -v gnome-terminal &> /dev/null; then
+                gnome-terminal -- bash -c "cd '$PROJECT_DIR/frontend' && npm run dev; exec bash"
+            elif command -v xterm &> /dev/null; then
+                xterm -e "cd '$PROJECT_DIR/frontend' && npm run dev; bash" &
+            else
+                cd "$PROJECT_DIR/frontend"
+                nohup npm run dev > ../logs/frontend.log 2>&1 &
+                echo $! > ../.frontend.pid
+            fi
+            ;;
+        windows)
+            start cmd /k "cd /d $PROJECT_DIR\\frontend && npm run dev"
+            ;;
+    esac
+}
+
 echo -e "${GREEN}Starting Backend on http://localhost:8000${NC}"
-osascript -e "tell application \"Terminal\"
-    do script \"cd '$PROJECT_DIR' && source venv/bin/activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000\"
-end tell" > /dev/null 2>&1
+start_backend
 
-# Wait a moment for backend to start
-sleep 2
-
-# Start frontend in a new terminal (if Node.js is available)
-if [ "$SKIP_FRONTEND" != true ]; then
+if [ "$NODE_AVAILABLE" = true ]; then
     echo -e "${GREEN}Starting Frontend on http://localhost:5173${NC}"
-    osascript -e "tell application \"Terminal\"
-        do script \"cd '$PROJECT_DIR/frontend' && npm run dev\"
-    end tell" > /dev/null 2>&1
+    start_frontend
+else
+    echo -e "${YELLOW}Skipping frontend (Node.js not installed)${NC}"
 fi
 
 echo ""
@@ -153,7 +207,7 @@ echo ""
 echo -e "Backend API:       ${BLUE}http://localhost:8000${NC}"
 echo -e "API Documentation: ${BLUE}http://localhost:8000/docs${NC}"
 
-if [ "$SKIP_FRONTEND" != true ]; then
+if [ "$NODE_AVAILABLE" = true ]; then
     echo -e "Frontend App:      ${BLUE}http://localhost:5173${NC}"
 else
     echo -e "Frontend App:      ${YELLOW}Not available (Node.js not installed)${NC}"
@@ -161,13 +215,16 @@ else
 fi
 
 echo ""
-if [ "$SKIP_FRONTEND" != true ]; then
-    echo -e "${YELLOW}The application will open in new terminal windows.${NC}"
+
+if [ "$OS" = "linux" ] && [ ! -t 0 ]; then
+    echo -e "${YELLOW}Running in background mode.${NC}"
+    echo -e "${YELLOW}Logs: logs/backend.log and logs/frontend.log${NC}"
+    echo -e "${YELLOW}To stop: kill \$(cat .backend.pid .frontend.pid)${NC}"
 else
-    echo -e "${YELLOW}Backend is running in a new Terminal window.${NC}"
+    echo -e "${YELLOW}The application is running in separate terminal windows.${NC}"
+    echo -e "${YELLOW}To stop: close those terminal windows or press Ctrl+C in each.${NC}"
 fi
-echo -e "${YELLOW}To stop the app, close the terminal windows or press Ctrl+C in each.${NC}"
+
 echo ""
 echo -e "${GREEN}Happy Trading! 📈${NC}"
-
 

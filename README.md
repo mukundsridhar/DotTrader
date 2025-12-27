@@ -42,21 +42,15 @@ Before running DotTrader, ensure you have the following installed:
 
 Choose the startup script for your platform:
 
-**Option 1: Universal Script (Recommended for All Platforms)**
 ```bash
 # Navigate to the DotTrader directory
 cd DotTrader
 
-# Run the universal startup script
-./start_universal.sh
-```
-
-**Option 2: macOS-Specific Script**
-```bash
+# Run the startup script
 ./start.sh
 ```
 
-The universal script will:
+The startup script will:
 - Detect your operating system (macOS, Linux, Raspberry Pi, Windows)
 - Check for Node.js installation (provides instructions if missing)
 - Create Python virtual environment
@@ -141,8 +135,7 @@ DotTrader/
 ├── strategies/          # Trading strategies
 │   └── vumanchucipher_b.py  # VuManChu Cipher B strategy
 ├── deploy/             # Raspberry Pi deployment
-├── start_universal.sh  # Universal startup script (all platforms)
-├── start.sh            # macOS-specific startup script
+├── start.sh            # Universal startup script (all platforms)
 ├── stop.sh             # Stop background processes
 └── .env                # Configuration (edit via web interface)
 ```
@@ -308,11 +301,11 @@ Strategy parameters can be adjusted via the Settings page under Strategy Configu
 
 ### Development/Testing on Raspberry Pi
 
-For development or testing on Raspberry Pi, use the universal startup script:
+For development or testing on Raspberry Pi, use the startup script:
 
 ```bash
 cd DotTrader
-./start_universal.sh
+./start.sh
 ```
 
 This script automatically:
@@ -360,7 +353,7 @@ http://raspberry-pi-ip
 ```
 
 **Choose the right approach:**
-- **Development/Testing**: `./start_universal.sh` (easy to start/stop, see live logs)
+- **Development/Testing**: `./start.sh` (easy to start/stop, see live logs)
 - **Production**: `./deploy/deploy.sh` (auto-start, production-ready, nginx, systemd)
 
 ## API Documentation
