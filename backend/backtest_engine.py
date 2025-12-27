@@ -88,15 +88,23 @@ class BacktestEngine:
             
             logger.info(f"Fetched {len(df)} data points for {symbol}")
             logger.info(f"DataFrame columns: {df.columns.tolist()}")
-            logger.info(f"DataFrame index BEFORE fix: type={type(df.index).__name__}, first={df.index[0]}")
+            logger.info(f"DataFrame index type: {type(df.index).__name__}")
+            if len(df) > 0:
+                logger.info(f"First index value: {df.index[0]} (type: {type(df.index[0]).__name__})")
 
             # Filter by date range and set date as index
-            # signal_engine.py does reset_index which creates a date column
-            # Column name could be 'Date', 'date', 'datetime', or 'index'
+            # signal_engine.py lowercases all columns and does reset_index which creates a date column
+            # For daily data, yfinance uses 'Date' -> becomes 'date' after lowercase
+            # For hourly/intraday data, yfinance uses 'Datetime' -> becomes 'datetime' after lowercase
+            # After reset_index, these become columns
             date_col = None
-            for col_name in ['Date', 'date', 'datetime', 'index']:
+
+            # Check all possible date column names (lowercase first since signal_engine lowercases)
+            possible_date_cols = ['datetime', 'date', 'Datetime', 'Date', 'index', 'Index']
+            for col_name in possible_date_cols:
                 if col_name in df.columns:
                     date_col = col_name
+                    logger.info(f"Found date column: '{date_col}'")
                     break
 
             if date_col:
@@ -111,14 +119,60 @@ class BacktestEngine:
 
                 # Set date as index for proper date handling
                 df.set_index(date_col, inplace=True)
-                logger.info(f"Set '{date_col}' as index")
+                logger.info(f"Set '{date_col}' as index, new index type: {type(df.index).__name__}")
+            else:
+                # No date column found - check if index is already a DatetimeIndex
+                if isinstance(df.index, pd.DatetimeIndex):
+                    logger.info("Index is already a DatetimeIndex")
+                    # Remove timezone if present
+                    if df.index.tz is not None:
+                        df.index = df.index.tz_localize(None)
+                        logger.info("Removed timezone from DatetimeIndex")
+                    # Filter by date range
+                    df = df[(df.index >= start_date) & (df.index <= end_date)]
+                else:
+                    # Try to convert the index to datetime
+                    logger.warning(f"No date column found, index type: {type(df.index).__name__}")
+                    logger.warning(f"Available columns: {df.columns.tolist()}")
+                    try:
+                        # Check if we can parse the index as dates
+                        test_idx = pd.to_datetime(df.index)
+                        # Verify it's not all epoch dates (which would be Jan 1, 1970)
+                        if test_idx[0].year > 1971:
+                            df.index = test_idx
+                            if df.index.tz is not None:
+                                df.index = df.index.tz_localize(None)
+                            df = df[(df.index >= start_date) & (df.index <= end_date)]
+                            logger.info(f"Converted index to DatetimeIndex")
+                        else:
+                            logger.error("Index appears to be epoch dates, data may be corrupted")
+                    except Exception as e:
+                        logger.error(f"Could not convert index to datetime: {e}")
 
             if df.empty:
                 logger.error(f"No data in specified date range: {start_date} to {end_date}")
                 raise ValueError(f"No data available for the date range {start_date.date()} to {end_date.date()}. Try a different date range.")
 
             logger.info(f"After date filtering: {len(df)} data points remain")
-            logger.info(f"DataFrame index type: {type(df.index)}, first index value: {df.index[0]}")
+            logger.info(f"DataFrame index type: {type(df.index).__name__}")
+            if len(df) > 0:
+                first_idx = df.index[0]
+                logger.info(f"First index value: {first_idx} (type: {type(first_idx).__name__})")
+
+                # Validate that the index is a proper DatetimeIndex
+                if not isinstance(df.index, pd.DatetimeIndex):
+                    # Try to convert it
+                    try:
+                        df.index = pd.to_datetime(df.index)
+                        logger.info(f"Converted index to DatetimeIndex: {type(df.index).__name__}")
+                    except Exception as e:
+                        logger.error(f"Failed to convert index to DatetimeIndex: {e}")
+                        raise ValueError(f"Could not process dates in the market data. Error: {e}")
+
+                # Check for epoch dates (year < 1980)
+                if isinstance(df.index[0], pd.Timestamp) and df.index[0].year < 1980:
+                    logger.error(f"Index contains epoch dates: {df.index[0]}")
+                    raise ValueError("Market data contains invalid dates (epoch dates). Please try a different timeframe or date range.")
             
             # Load strategy
             strategy_class = self.signal_engine._load_strategy_class(strategy_name)
@@ -237,27 +291,36 @@ class BacktestEngine:
             current_price = float(current_df.iloc[-1]['close'])
 
             # Get the actual date from the index
-            # The DataFrame from yfinance has a DatetimeIndex
-            # Access by index position directly from the original df to avoid any slicing issues
-            import pandas as pd
-
-            # Use the original df's index at position i to get the actual date
+            # The DataFrame from yfinance has a DatetimeIndex after our preprocessing
+            # Access by index position directly from the original df
             actual_index_value = df.index[i]
 
             if isinstance(actual_index_value, pd.Timestamp):
                 # Convert to datetime, removing timezone if present
-                current_date = actual_index_value.tz_localize(None) if actual_index_value.tz is not None else actual_index_value
-                current_date = current_date.to_pydatetime()
+                if actual_index_value.tz is not None:
+                    current_date = actual_index_value.tz_localize(None).to_pydatetime()
+                else:
+                    current_date = actual_index_value.to_pydatetime()
+            elif isinstance(actual_index_value, datetime):
+                # Already a datetime
+                current_date = actual_index_value
             else:
-                # If not a Timestamp, try to parse it
+                # If not a Timestamp or datetime, try to parse it
                 try:
                     ts = pd.to_datetime(actual_index_value)
+                    # Check if the result is a valid date (not epoch)
+                    if ts.year < 1980:
+                        logger.error(f"Invalid date at index {i}: {ts} (appears to be epoch date)")
+                        # Skip this iteration
+                        continue
                     # Remove timezone if present
-                    ts = ts.tz_localize(None) if ts.tz is not None else ts
-                    current_date = ts.to_pydatetime()
-                except:
-                    # Last resort - use string representation
-                    current_date = actual_index_value
+                    if hasattr(ts, 'tz') and ts.tz is not None:
+                        ts = ts.tz_localize(None)
+                    current_date = ts.to_pydatetime() if hasattr(ts, 'to_pydatetime') else ts
+                except Exception as e:
+                    logger.error(f"Could not parse date at index {i}: {actual_index_value}, error: {e}")
+                    # Skip this iteration as we can't determine the date
+                    continue
             
             # Black-Scholes options pricing
             # Get current volatility
@@ -279,7 +342,82 @@ class BacktestEngine:
                 # Calculate remaining days to expiration
                 current_ts = pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date
                 expiry_ts = position['expiry_date']
-                days_to_expiry = max((expiry_ts - current_ts).days, 1)  # At least 1 day
+                days_to_expiry_raw = (expiry_ts - current_ts).days
+                days_to_expiry = max(days_to_expiry_raw, 1)  # At least 1 day for pricing
+
+                # Check if option has expired
+                if days_to_expiry_raw <= 0:
+                    # Option expired - calculate intrinsic value
+                    # For CALL options: intrinsic value = max(Stock Price - Strike Price, 0)
+                    # For PUT options: intrinsic value = max(Strike Price - Stock Price, 0)
+                    if position['option_type'] == 'CALL':
+                        intrinsic_value = max(current_price - position['strike_price'], 0)
+                    else:  # PUT
+                        intrinsic_value = max(position['strike_price'] - current_price, 0)
+
+                    # Calculate proceeds from intrinsic value
+                    # Each contract controls 100 shares
+                    final_option_value = intrinsic_value
+                    proceeds = position['num_contracts'] * intrinsic_value * 100
+                    balance += proceeds
+
+                    # Determine if expired ITM or OTM
+                    expired_status = "ITM" if intrinsic_value > 0 else "OTM"
+
+                    logger.warning(f"Option EXPIRED {expired_status} at index {i}: Expiry {expiry_ts.date()}, Current {current_ts.date()}, Strike ${position['strike_price']:.2f}, Stock ${current_price:.2f}, Intrinsic Value ${intrinsic_value:.2f}")
+
+                    # Format dates for trade record
+                    if hasattr(current_date, 'isoformat'):
+                        exit_date_str = current_date.isoformat()
+                    else:
+                        exit_date_str = str(current_date)
+
+                    entry_date_obj = position['first_entry_date']
+                    if hasattr(entry_date_obj, 'isoformat'):
+                        entry_date_str = entry_date_obj.isoformat()
+                    else:
+                        entry_date_str = str(entry_date_obj)
+
+                    expiry_str = expiry_ts.isoformat() if hasattr(expiry_ts, 'isoformat') else str(expiry_ts)
+
+                    # Get first entry details and calculate average entry price
+                    first_entry = position['entries'][0] if position['entries'] else {}
+                    first_stock_price = first_entry.get('stock_price', 0)
+                    cost = position['total_cost']
+                    avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
+
+                    # Calculate P&L
+                    pnl = proceeds - cost
+                    pnl_pct = (pnl / cost * 100) if cost > 0 else -100.0
+
+                    logger.info(f"EXPIRED {expired_status} position closed - P&L: ${pnl:.2f} ({pnl_pct:.1f}%), {position['num_contracts']} contracts @ ${intrinsic_value:.2f} intrinsic")
+
+                    trades.append({
+                        'date': exit_date_str,
+                        'action': 'SELL',
+                        'signal_type': f'EXPIRED_{expired_status}',
+                        'stock_price': current_price,
+                        'option_type': position['option_type'],
+                        'strike_price': position['strike_price'],
+                        'option_price': final_option_value,  # Intrinsic value at expiry
+                        'quantity': position['num_contracts'],
+                        'total_proceeds': proceeds,
+                        'balance': balance,
+                        'entry_date': entry_date_str,
+                        'entry_stock_price': first_stock_price,
+                        'entry_option_price': avg_entry_price,
+                        'entry_cost': cost,
+                        'pnl': pnl,
+                        'pnl_pct': pnl_pct,
+                        'days_to_expiry': 0,
+                        'expiry_date': expiry_str,
+                        'implied_volatility': current_volatility,
+                        'num_entries': len(position['entries']),
+                        'avg_entry_price': avg_entry_price
+                    })
+
+                    position = None
+                    continue  # Skip to next iteration
 
             # Determine option type based on signal
             # BUY signal = bullish = buy CALL options
