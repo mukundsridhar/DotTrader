@@ -454,7 +454,23 @@ function Backtesting() {
                         if (isNaN(date.getTime())) {
                           return ''
                         }
-                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                        // For intraday timeframes (< 1 day), show date and time
+                        // For daily and above, show just the date
+                        const isIntraday = ['1h', '2h', '4h', '15m', '5m', '1m', '30m'].includes(formData.timeframe)
+                        
+                        if (isIntraday) {
+                          // Show month, day, and time for intraday
+                          return date.toLocaleString('en-US', { 
+                            month: 'short', 
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                            hour12: true
+                          })
+                        } else {
+                          // Show just month and day for daily and above
+                          return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                        }
                       } catch {
                         return ''
                       }
@@ -472,7 +488,21 @@ function Backtesting() {
                         if (isNaN(date.getTime())) {
                           return label
                         }
-                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                        // For intraday timeframes, show full date and time in tooltip
+                        const isIntraday = ['1h', '2h', '4h', '15m', '5m', '1m', '30m'].includes(formData.timeframe)
+                        
+                        if (isIntraday) {
+                          return date.toLocaleString('en-US', { 
+                            month: 'short', 
+                            day: 'numeric', 
+                            year: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                            hour12: true
+                          })
+                        } else {
+                          return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                        }
                       } catch {
                         return label
                       }
@@ -551,7 +581,21 @@ function Backtesting() {
                               if (isNaN(date.getTime())) {
                                 return trade.date
                               }
-                              return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                              // For intraday timeframes, show date and time
+                              const isIntraday = ['1h', '2h', '4h', '15m', '5m', '1m', '30m'].includes(formData.timeframe)
+                              
+                              if (isIntraday) {
+                                return date.toLocaleString('en-US', { 
+                                  month: 'short', 
+                                  day: 'numeric', 
+                                  year: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })
+                              } else {
+                                return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                              }
                             } catch {
                               return trade.date
                             }
