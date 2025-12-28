@@ -5,9 +5,12 @@ Test Black-Scholes Options Pricing Integration
 
 import sys
 import os
-sys.path.insert(0, '/Users/mukundsridhar/Documents/GitRepos/DotTrader')
-os.chdir('/Users/mukundsridhar/Documents/GitRepos/DotTrader')
+from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+os.chdir(PROJECT_ROOT)
 import asyncio
 from backend.backtest_engine import BacktestEngine
 from backend.database import get_db
