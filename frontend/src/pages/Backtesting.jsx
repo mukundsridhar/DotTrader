@@ -4,17 +4,14 @@ import { backtestAPI, strategyAPI } from '../services/api'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 
 function Backtesting() {
-  // Set default dates to past dates (1 year ago to 1 month ago)
+  // Set default dates: Jan 1, 2025 to current date
   const getDefaultDates = () => {
     const today = new Date()
-    const oneMonthAgo = new Date(today)
-    oneMonthAgo.setMonth(today.getMonth() - 1)
-    const oneYearAgo = new Date(today)
-    oneYearAgo.setFullYear(today.getFullYear() - 1)
-    
+    const startOfYear = new Date(2025, 0, 1)  // January 1, 2025
+
     return {
-      start: oneYearAgo.toISOString().split('T')[0],
-      end: oneMonthAgo.toISOString().split('T')[0]
+      start: startOfYear.toISOString().split('T')[0],
+      end: today.toISOString().split('T')[0]
     }
   }
   
@@ -26,7 +23,10 @@ function Backtesting() {
     start_date: defaultDates.start,
     end_date: defaultDates.end,
     initial_balance: 100000,
-    timeframe: '1d'
+    timeframe: '1d',
+    options_dte: 365,  // Days to expiration for options (default 1 year)
+    position_size_pct: 10,  // Max percentage of balance to use per position (default 10%)
+    scale_in_aggression: 100  // Scale-in aggression (20-100%, default 100% = most aggressive)
   })
   
   const [backtestResult, setBacktestResult] = useState(null)
@@ -183,10 +183,77 @@ function Backtesting() {
                 className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
               >
                 <option value="1h">1 Hour</option>
-                <option value="1d">1 Day</option>
-                <option value="15m">15 Minutes</option>
-                <option value="5m">5 Minutes</option>
+                <option value="4h">4 Hours</option>
+                <option value="1d">Daily</option>
+                <option value="1wk">Weekly</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Options DTE (Days)
+              </label>
+              <input
+                type="number"
+                name="options_dte"
+                value={formData.options_dte}
+                onChange={handleInputChange}
+                min="1"
+                max="730"
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Days to expiration for options (45 = ~1.5 months, 365 = 1 year LEAPS)
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Max Position Size (%)
+              </label>
+              <input
+                type="number"
+                name="position_size_pct"
+                value={formData.position_size_pct}
+                onChange={handleInputChange}
+                min="1"
+                max="100"
+                step="0.1"
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Maximum percentage of account balance to use per position (10% = conservative, 25% = moderate, 50% = aggressive)
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Scale In Aggression
+              </label>
+              <div className="flex items-center gap-4">
+                <span className="text-xs text-gray-500 whitespace-nowrap">Least Aggressive (20%)</span>
+                <input
+                  type="range"
+                  name="scale_in_aggression"
+                  value={formData.scale_in_aggression}
+                  onChange={handleInputChange}
+                  min="20"
+                  max="100"
+                  step="5"
+                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                />
+                <span className="text-xs text-gray-500 whitespace-nowrap">Most Aggressive (100%)</span>
+              </div>
+              <div className="mt-2 text-center">
+                <span className="text-sm font-medium text-indigo-600">
+                  {formData.scale_in_aggression}% - {formData.scale_in_aggression === 100 ? 'Full position in one buy' : `${formData.scale_in_aggression}% of max position per buy signal`}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-gray-500">
+                Controls how aggressively to scale into positions. 100% = enter full position on first buy signal. Lower values = accumulate position over multiple buy signals (e.g., 20% = buy 20% of max position each time).
+              </p>
             </div>
           </div>
 
@@ -254,51 +321,117 @@ function Backtesting() {
         <div className="space-y-6">
           {/* Metrics Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Total Return</p>
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Total Return (Account)
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className={`text-2xl font-bold ${backtestResult.metrics.total_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 {backtestResult.metrics.total_return?.toFixed(2)}%
+                <span className="text-base ml-2">
+                  (${backtestResult.metrics.total_return_dollars?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '0.00'})
+                </span>
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Percentage return based on your entire account balance (initial: ${backtestResult.metrics.initial_balance?.toLocaleString() || '0'}).
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Win Rate</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Return on Capital
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
+              <p className={`text-2xl font-bold ${backtestResult.metrics.capital_efficiency_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {backtestResult.metrics.capital_efficiency_return?.toFixed(2)}%
+              </p>
+              <p className="text-sm text-gray-600 mt-1">
+                Max: ${backtestResult.metrics.max_capital_deployed?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '0.00'}
+              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Return based on maximum capital actually deployed in positions. Shows capital efficiency - how well you used the money you risked.
+              </div>
+            </div>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Win Rate
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.win_rate?.toFixed(1)}%
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Percentage of trades that resulted in profit. Higher is generally better, but doesn't tell the full story without profit factor.
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Total Trades</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Total Trades
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.total_trades}
               </p>
-            </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Max Drawdown</p>
-              <p className="text-2xl font-bold text-red-600">
-                {backtestResult.metrics.max_drawdown?.toFixed(2)}%
-              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Total number of closed positions (SELL orders). More trades generally means more statistical significance.
+              </div>
             </div>
           </div>
 
           {/* Additional Metrics */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Profit Factor</p>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Max Drawdown
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
+              <p className="text-2xl font-bold text-red-600">
+                {backtestResult.metrics.max_drawdown?.toFixed(2)}%
+              </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Maximum peak-to-trough decline in account value during the backtest. Lower is better - shows worst-case scenario risk.
+              </div>
+            </div>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Profit Factor
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-gray-900">
                 {backtestResult.metrics.profit_factor?.toFixed(2) || 'N/A'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Ratio of gross profits to gross losses. A value above 1.0 means profitable strategy. Higher is better (e.g., 2.0 = $2 won for every $1 lost).
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Avg Win</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Avg Win
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-green-600">
                 ${backtestResult.metrics.avg_win?.toFixed(2) || '0.00'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Average profit per winning trade. Compare with average loss to understand risk-reward ratio of the strategy.
+              </div>
             </div>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-500">Avg Loss</p>
+
+            <div className="bg-white shadow rounded-lg p-4 group relative">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                Avg Loss
+                <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+              </p>
               <p className="text-2xl font-bold text-red-600">
                 ${backtestResult.metrics.avg_loss?.toFixed(2) || '0.00'}
               </p>
+              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
+                Average loss per losing trade. A strategy with low win rate can still be profitable if avg win is much larger than avg loss.
+              </div>
             </div>
           </div>
 
@@ -367,30 +500,46 @@ function Backtesting() {
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Trade #</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Position #</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Entry #</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Signal</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Price</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Option</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Strike</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DTE</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Option Price</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contracts</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cumulative</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">P&L</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {backtestResult.trades.map((trade, idx) => {
-                      // Calculate trade pair number (every 2 trades is a pair)
-                      const tradePairNum = Math.floor(idx / 2) + 1
-                      const isFirstInPair = idx % 2 === 0
-                      const borderClass = isFirstInPair && idx > 0 ? 'border-t-4 border-gray-400' : ''
+                      // Calculate position number - increment on each SELL
+                      let positionNum = 1
+                      for (let i = 0; i <= idx; i++) {
+                        if (backtestResult.trades[i].action === 'SELL') {
+                          positionNum++
+                        }
+                      }
+                      // If current trade is SELL, decrement to get the position it's closing
+                      if (trade.action === 'SELL') positionNum--
+
+                      // Determine if this is first entry of a new position (show border)
+                      const isFirstEntry = idx === 0 || backtestResult.trades[idx - 1].action === 'SELL'
+                      const borderClass = isFirstEntry && idx > 0 ? 'border-t-4 border-gray-400' : ''
 
                       return (
                       <tr key={idx} className={`${trade.action === 'BUY' ? 'bg-blue-50' : 'bg-gray-50'} ${borderClass}`}>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-700">
-                          {tradePairNum}
+                          {positionNum}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                          {trade.action === 'BUY' ? (trade.entry_number || 1) : '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           {(() => {
@@ -428,11 +577,39 @@ function Backtesting() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           ${trade.strike_price}
                         </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {trade.expiry_date ? (() => {
+                            try {
+                              const date = new Date(trade.expiry_date)
+                              if (isNaN(date.getTime())) return trade.expiry_date
+                              return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            } catch {
+                              return trade.expiry_date
+                            }
+                          })() : '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {trade.days_to_expiry !== undefined ? `${trade.days_to_expiry}d` : '-'}
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           ${trade.option_price?.toFixed(2)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           {trade.quantity}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-700">
+                          {trade.action === 'BUY' && trade.cumulative_contracts ? (
+                            <span className="font-medium">
+                              {trade.cumulative_contracts}
+                              {trade.entry_number > 1 && (
+                                <span className="ml-1 text-xs text-indigo-600">
+                                  (avg: ${trade.avg_entry_price?.toFixed(2)})
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-gray-400">-</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                           ${(trade.total_cost || trade.total_proceeds || 0).toFixed(2)}
@@ -446,6 +623,11 @@ function Backtesting() {
                               <div className={`text-xs ${trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                                 ({trade.pnl_pct?.toFixed(1)}%)
                               </div>
+                              {trade.num_entries && trade.num_entries > 1 && (
+                                <div className="text-xs text-gray-500 mt-1">
+                                  {trade.num_entries} entries
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <span className="text-gray-400">-</span>

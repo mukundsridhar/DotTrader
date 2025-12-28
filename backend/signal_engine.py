@@ -71,7 +71,9 @@ class SignalEngine:
                 "5m": "5m",
                 "15m": "15m",
                 "1h": "1h",
-                "1d": "1d"
+                "4h": "1h",  # yfinance doesn't support 4h directly, we'll resample
+                "1d": "1d",
+                "1wk": "1wk"
             }
             interval = interval_map.get(timeframe, "1h")
             
@@ -171,22 +173,48 @@ class SignalEngine:
                 logger.error(f"No data received for {symbol} after {max_retries} attempts")
                 logger.error(f"This could be due to: rate limiting, invalid symbol, or Yahoo Finance API issues")
                 return pd.DataFrame()
-            
+
             # Standardize column names
             df.columns = [col.lower() for col in df.columns]
             df.reset_index(inplace=True)
-            
+
+            # If 4h timeframe requested, resample from 1h data
+            if timeframe == "4h":
+                logger.info(f"Resampling 1h data to 4h for {symbol}")
+                # Find the datetime column
+                date_col = None
+                for col in ['datetime', 'date', 'Datetime', 'Date']:
+                    if col in df.columns:
+                        date_col = col
+                        break
+
+                if date_col:
+                    df[date_col] = pd.to_datetime(df[date_col])
+                    df.set_index(date_col, inplace=True)
+
+                    # Resample to 4-hour bars
+                    df = df.resample('4H').agg({
+                        'open': 'first',
+                        'high': 'max',
+                        'low': 'min',
+                        'close': 'last',
+                        'volume': 'sum'
+                    }).dropna()
+
+                    df.reset_index(inplace=True)
+                    logger.info(f"Resampled to {len(df)} 4h bars")
+
             # Ensure required columns exist
             required_cols = ['open', 'high', 'low', 'close', 'volume']
             for col in required_cols:
                 if col not in df.columns:
                     logger.error(f"Missing required column: {col}")
                     return pd.DataFrame()
-            
+
             # Cache the data
             self.cache[cache_key] = df
             self.cache_expiry[cache_key] = datetime.now() + self.cache_duration
-            
+
             logger.info(f"Successfully fetched {len(df)} bars for {symbol}")
             return df
             

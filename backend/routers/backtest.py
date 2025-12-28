@@ -24,6 +24,9 @@ class BacktestRequest(BaseModel):
     end_date: str
     initial_balance: float = 100000.0
     timeframe: str = "1h"
+    options_dte: int = 365  # Days to expiration for options
+    position_size_pct: float = 10.0  # Max percentage of balance to use per position
+    scale_in_aggression: float = 100.0  # Scale-in aggression (20-100%)
     parameters: Optional[Dict[str, Any]] = None
 
 
@@ -70,7 +73,10 @@ async def run_backtest(request: BacktestRequest, db: AsyncSession = Depends(get_
         end_date=end_date,
         initial_balance=request.initial_balance,
         timeframe=request.timeframe,
-        parameters=request.parameters
+        parameters=request.parameters,
+        options_dte=request.options_dte,
+        max_position_size_pct=request.position_size_pct,
+        scale_in_aggression=request.scale_in_aggression
     )
     
     # Check if backtest returned empty results

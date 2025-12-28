@@ -18,12 +18,6 @@ cd DotTrader
 
 ### 2. Run the Startup Script
 
-**Universal Script (Recommended - Works on All Platforms):**
-```bash
-./start_universal.sh
-```
-
-**OR macOS-Specific Script:**
 ```bash
 ./start.sh
 ```
@@ -123,7 +117,7 @@ lsof -ti:5173 | xargs kill -9  # Frontend
 ```bash
 # Delete database and start fresh
 rm dottrader.db
-./start_universal.sh  # or ./start.sh on macOS
+./start.sh
 ```
 
 ### Node.js Not Installed

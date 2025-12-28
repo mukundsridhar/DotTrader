@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.models import BacktestResult
 from backend.signal_engine import SignalEngine
 from backend.utils.logger import get_logger
+from backend.options_pricing import BlackScholesOptionsPricer, get_atm_strike, get_days_to_expiration
 
 logger = get_logger(__name__)
 
@@ -24,12 +25,13 @@ class BacktestEngine:
     def __init__(self, db_session: AsyncSession):
         """
         Initialize backtest engine.
-        
+
         Args:
             db_session: Database session
         """
         self.db_session = db_session
         self.signal_engine = SignalEngine(db_session)
+        self.options_pricer = BlackScholesOptionsPricer(risk_free_rate=0.045)  # 4.5% for 2024-2025
     
     async def run_backtest(
         self,
@@ -39,11 +41,14 @@ class BacktestEngine:
         end_date: datetime,
         initial_balance: float = 100000.0,
         timeframe: str = "1h",
-        parameters: Dict[str, Any] = None
+        parameters: Dict[str, Any] = None,
+        options_dte: int = 365,  # Days to expiration for options (default 1 year)
+        max_position_size_pct: float = 10.0,  # Maximum position size as % of balance
+        scale_in_aggression: float = 100.0  # Scale-in aggression: 20% (least) to 100% (most)
     ) -> Dict[str, Any]:
         """
         Run backtest for a strategy.
-        
+
         Args:
             symbol: Stock symbol to backtest
             strategy_name: Name of strategy
@@ -51,8 +56,11 @@ class BacktestEngine:
             end_date: End date for backtest
             initial_balance: Starting capital
             timeframe: Data timeframe
+            options_dte: Days to expiration for options contracts (default 365 for 1-year LEAPS)
+            max_position_size_pct: Maximum position size as % of balance (default 10%)
+            scale_in_aggression: Percentage of max position per buy (20-100%, default 100%)
             parameters: Strategy parameters
-            
+
         Returns:
             Dict: Backtest results with metrics
         """
@@ -80,15 +88,23 @@ class BacktestEngine:
             
             logger.info(f"Fetched {len(df)} data points for {symbol}")
             logger.info(f"DataFrame columns: {df.columns.tolist()}")
-            logger.info(f"DataFrame index BEFORE fix: type={type(df.index).__name__}, first={df.index[0]}")
+            logger.info(f"DataFrame index type: {type(df.index).__name__}")
+            if len(df) > 0:
+                logger.info(f"First index value: {df.index[0]} (type: {type(df.index[0]).__name__})")
 
             # Filter by date range and set date as index
-            # signal_engine.py does reset_index which creates a date column
-            # Column name could be 'Date', 'date', 'datetime', or 'index'
+            # signal_engine.py lowercases all columns and does reset_index which creates a date column
+            # For daily data, yfinance uses 'Date' -> becomes 'date' after lowercase
+            # For hourly/intraday data, yfinance uses 'Datetime' -> becomes 'datetime' after lowercase
+            # After reset_index, these become columns
             date_col = None
-            for col_name in ['Date', 'date', 'datetime', 'index']:
+
+            # Check all possible date column names (lowercase first since signal_engine lowercases)
+            possible_date_cols = ['datetime', 'date', 'Datetime', 'Date', 'index', 'Index']
+            for col_name in possible_date_cols:
                 if col_name in df.columns:
                     date_col = col_name
+                    logger.info(f"Found date column: '{date_col}'")
                     break
 
             if date_col:
@@ -103,14 +119,60 @@ class BacktestEngine:
 
                 # Set date as index for proper date handling
                 df.set_index(date_col, inplace=True)
-                logger.info(f"Set '{date_col}' as index")
+                logger.info(f"Set '{date_col}' as index, new index type: {type(df.index).__name__}")
+            else:
+                # No date column found - check if index is already a DatetimeIndex
+                if isinstance(df.index, pd.DatetimeIndex):
+                    logger.info("Index is already a DatetimeIndex")
+                    # Remove timezone if present
+                    if df.index.tz is not None:
+                        df.index = df.index.tz_localize(None)
+                        logger.info("Removed timezone from DatetimeIndex")
+                    # Filter by date range
+                    df = df[(df.index >= start_date) & (df.index <= end_date)]
+                else:
+                    # Try to convert the index to datetime
+                    logger.warning(f"No date column found, index type: {type(df.index).__name__}")
+                    logger.warning(f"Available columns: {df.columns.tolist()}")
+                    try:
+                        # Check if we can parse the index as dates
+                        test_idx = pd.to_datetime(df.index)
+                        # Verify it's not all epoch dates (which would be Jan 1, 1970)
+                        if test_idx[0].year > 1971:
+                            df.index = test_idx
+                            if df.index.tz is not None:
+                                df.index = df.index.tz_localize(None)
+                            df = df[(df.index >= start_date) & (df.index <= end_date)]
+                            logger.info(f"Converted index to DatetimeIndex")
+                        else:
+                            logger.error("Index appears to be epoch dates, data may be corrupted")
+                    except Exception as e:
+                        logger.error(f"Could not convert index to datetime: {e}")
 
             if df.empty:
                 logger.error(f"No data in specified date range: {start_date} to {end_date}")
                 raise ValueError(f"No data available for the date range {start_date.date()} to {end_date.date()}. Try a different date range.")
 
             logger.info(f"After date filtering: {len(df)} data points remain")
-            logger.info(f"DataFrame index type: {type(df.index)}, first index value: {df.index[0]}")
+            logger.info(f"DataFrame index type: {type(df.index).__name__}")
+            if len(df) > 0:
+                first_idx = df.index[0]
+                logger.info(f"First index value: {first_idx} (type: {type(first_idx).__name__})")
+
+                # Validate that the index is a proper DatetimeIndex
+                if not isinstance(df.index, pd.DatetimeIndex):
+                    # Try to convert it
+                    try:
+                        df.index = pd.to_datetime(df.index)
+                        logger.info(f"Converted index to DatetimeIndex: {type(df.index).__name__}")
+                    except Exception as e:
+                        logger.error(f"Failed to convert index to DatetimeIndex: {e}")
+                        raise ValueError(f"Could not process dates in the market data. Error: {e}")
+
+                # Check for epoch dates (year < 1980)
+                if isinstance(df.index[0], pd.Timestamp) and df.index[0].year < 1980:
+                    logger.error(f"Index contains epoch dates: {df.index[0]}")
+                    raise ValueError("Market data contains invalid dates (epoch dates). Please try a different timeframe or date range.")
             
             # Load strategy
             strategy_class = self.signal_engine._load_strategy_class(strategy_name)
@@ -130,12 +192,15 @@ class BacktestEngine:
                 raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
             
             # Run simulation
-            logger.info("Running trading simulation...")
+            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression...")
             results = self._simulate_trading(
                 df,
                 strategy,
                 initial_balance,
-                symbol
+                symbol,
+                options_dte,
+                max_position_size_pct,
+                scale_in_aggression
             )
             
             logger.info(f"Simulation complete. Generated {len(results['trades'])} trades")
@@ -174,25 +239,36 @@ class BacktestEngine:
         df: pd.DataFrame,
         strategy: Any,
         initial_balance: float,
-        symbol: str
+        symbol: str,
+        options_dte: int = 365,
+        max_position_size_pct: float = 10.0,
+        scale_in_aggression: float = 100.0
     ) -> Dict[str, Any]:
         """
-        Simulate trading on historical data.
-        
+        Simulate trading on historical data with scale-in capability.
+
         Args:
             df: Historical price data with indicators
             strategy: Strategy instance
             initial_balance: Starting capital
             symbol: Stock symbol
-            
+            options_dte: Days to expiration for options
+            max_position_size_pct: Maximum position size as % of balance
+            scale_in_aggression: Percentage of max position per buy (20-100%)
+
         Returns:
             Dict: Simulation results
         """
         balance = initial_balance
-        position = None
+        position = None  # Will track accumulated position with multiple entries
         trades = []
         equity_curve = []
-        
+
+        # Calculate historical volatility for the entire period
+        historical_volatility = self.options_pricer.calculate_historical_volatility(
+            df['close'], window=30
+        )
+
         # Debug: Count signals generated
         signal_counts = {'BUY': 0, 'SELL': 0, 'HOLD': 0}
 
@@ -215,84 +291,253 @@ class BacktestEngine:
             current_price = float(current_df.iloc[-1]['close'])
 
             # Get the actual date from the index
-            # The DataFrame from yfinance has a DatetimeIndex
-            # Access by index position directly from the original df to avoid any slicing issues
-            import pandas as pd
-
-            # Use the original df's index at position i to get the actual date
+            # The DataFrame from yfinance has a DatetimeIndex after our preprocessing
+            # Access by index position directly from the original df
             actual_index_value = df.index[i]
 
             if isinstance(actual_index_value, pd.Timestamp):
                 # Convert to datetime, removing timezone if present
-                current_date = actual_index_value.tz_localize(None) if actual_index_value.tz is not None else actual_index_value
-                current_date = current_date.to_pydatetime()
+                if actual_index_value.tz is not None:
+                    current_date = actual_index_value.tz_localize(None).to_pydatetime()
+                else:
+                    current_date = actual_index_value.to_pydatetime()
+            elif isinstance(actual_index_value, datetime):
+                # Already a datetime
+                current_date = actual_index_value
             else:
-                # If not a Timestamp, try to parse it
+                # If not a Timestamp or datetime, try to parse it
                 try:
                     ts = pd.to_datetime(actual_index_value)
+                    # Check if the result is a valid date (not epoch)
+                    if ts.year < 1980:
+                        logger.error(f"Invalid date at index {i}: {ts} (appears to be epoch date)")
+                        # Skip this iteration
+                        continue
                     # Remove timezone if present
-                    ts = ts.tz_localize(None) if ts.tz is not None else ts
-                    current_date = ts.to_pydatetime()
-                except:
-                    # Last resort - use string representation
-                    current_date = actual_index_value
+                    if hasattr(ts, 'tz') and ts.tz is not None:
+                        ts = ts.tz_localize(None)
+                    current_date = ts.to_pydatetime() if hasattr(ts, 'to_pydatetime') else ts
+                except Exception as e:
+                    logger.error(f"Could not parse date at index {i}: {actual_index_value}, error: {e}")
+                    # Skip this iteration as we can't determine the date
+                    continue
             
-            # Simulate options pricing (simplified)
-            # In reality, you'd need historical options data
-            options_multiplier = 0.1  # Simplified: option costs 10% of stock price
-            option_price = current_price * options_multiplier
+            # Black-Scholes options pricing
+            # Get current volatility
+            current_volatility = historical_volatility.iloc[i] if i < len(historical_volatility) else 0.3
+
+            # Determine option parameters
+            # For new positions: use configured DTE (days to expiration)
+            # For existing positions: track remaining DTE
+            if position is None:
+                # Setting up for potential new position
+                strike_price = get_atm_strike(current_price, strike_interval=5.0)
+                expiry_date, days_to_expiry = get_days_to_expiration(
+                    pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date,
+                    target_days=options_dte
+                )
+            else:
+                # Use existing position parameters
+                strike_price = position['strike_price']
+                # Calculate remaining days to expiration
+                current_ts = pd.Timestamp(current_date) if not isinstance(current_date, pd.Timestamp) else current_date
+                expiry_ts = position['expiry_date']
+                days_to_expiry_raw = (expiry_ts - current_ts).days
+                days_to_expiry = max(days_to_expiry_raw, 1)  # At least 1 day for pricing
+
+                # Check if option has expired
+                if days_to_expiry_raw <= 0:
+                    # Option expired - calculate intrinsic value
+                    # For CALL options: intrinsic value = max(Stock Price - Strike Price, 0)
+                    # For PUT options: intrinsic value = max(Strike Price - Stock Price, 0)
+                    if position['option_type'] == 'CALL':
+                        intrinsic_value = max(current_price - position['strike_price'], 0)
+                    else:  # PUT
+                        intrinsic_value = max(position['strike_price'] - current_price, 0)
+
+                    # Calculate proceeds from intrinsic value
+                    # Each contract controls 100 shares
+                    final_option_value = intrinsic_value
+                    proceeds = position['num_contracts'] * intrinsic_value * 100
+                    balance += proceeds
+
+                    # Determine if expired ITM or OTM
+                    expired_status = "ITM" if intrinsic_value > 0 else "OTM"
+
+                    logger.warning(f"Option EXPIRED {expired_status} at index {i}: Expiry {expiry_ts.date()}, Current {current_ts.date()}, Strike ${position['strike_price']:.2f}, Stock ${current_price:.2f}, Intrinsic Value ${intrinsic_value:.2f}")
+
+                    # Format dates for trade record
+                    if hasattr(current_date, 'isoformat'):
+                        exit_date_str = current_date.isoformat()
+                    else:
+                        exit_date_str = str(current_date)
+
+                    entry_date_obj = position['first_entry_date']
+                    if hasattr(entry_date_obj, 'isoformat'):
+                        entry_date_str = entry_date_obj.isoformat()
+                    else:
+                        entry_date_str = str(entry_date_obj)
+
+                    expiry_str = expiry_ts.isoformat() if hasattr(expiry_ts, 'isoformat') else str(expiry_ts)
+
+                    # Get first entry details and calculate average entry price
+                    first_entry = position['entries'][0] if position['entries'] else {}
+                    first_stock_price = first_entry.get('stock_price', 0)
+                    cost = position['total_cost']
+                    avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
+
+                    # Calculate P&L
+                    pnl = proceeds - cost
+                    pnl_pct = (pnl / cost * 100) if cost > 0 else -100.0
+
+                    logger.info(f"EXPIRED {expired_status} position closed - P&L: ${pnl:.2f} ({pnl_pct:.1f}%), {position['num_contracts']} contracts @ ${intrinsic_value:.2f} intrinsic")
+
+                    trades.append({
+                        'date': exit_date_str,
+                        'action': 'SELL',
+                        'signal_type': f'EXPIRED_{expired_status}',
+                        'stock_price': current_price,
+                        'option_type': position['option_type'],
+                        'strike_price': position['strike_price'],
+                        'option_price': final_option_value,  # Intrinsic value at expiry
+                        'quantity': position['num_contracts'],
+                        'total_proceeds': proceeds,
+                        'balance': balance,
+                        'entry_date': entry_date_str,
+                        'entry_stock_price': first_stock_price,
+                        'entry_option_price': avg_entry_price,
+                        'entry_cost': cost,
+                        'pnl': pnl,
+                        'pnl_pct': pnl_pct,
+                        'days_to_expiry': 0,
+                        'expiry_date': expiry_str,
+                        'implied_volatility': current_volatility,
+                        'num_entries': len(position['entries']),
+                        'avg_entry_price': avg_entry_price
+                    })
+
+                    position = None
+                    continue  # Skip to next iteration
 
             # Determine option type based on signal
             # BUY signal = bullish = buy CALL options
-            # SELL signal = bearish = buy PUT options
-            option_type = 'CALL' if signal == 'BUY' else 'PUT' if signal == 'SELL' else None
+            option_type = 'CALL' if signal == 'BUY' or position else None
 
-            # Calculate approximate strike price (ATM - at the money)
-            strike_price = round(current_price)
+            # Calculate option price using Black-Scholes
+            if option_type:
+                option_price = self.options_pricer.get_option_price(
+                    stock_price=current_price,
+                    strike_price=strike_price,
+                    days_to_expiration=days_to_expiry,
+                    volatility=current_volatility,
+                    option_type=option_type
+                )
+            else:
+                option_price = 0
 
-            # Process signal
-            if signal == 'BUY' and position is None:
-                # Calculate position size (10% of balance)
-                position_value = balance * 0.1
-                num_contracts = int(position_value / (option_price * 100))
+            # Process BUY signal - with scale-in logic
+            if signal == 'BUY':
+                # Calculate maximum position value allowed
+                max_position_value = balance * (max_position_size_pct / 100.0)
 
-                if num_contracts > 0:
-                    cost = num_contracts * option_price * 100
-                    balance -= cost
+                # Calculate current position cost (if any)
+                # Use the actual cost paid, not current market value
+                current_position_cost = 0
+                if position is not None:
+                    # Use total cost paid for all entries so far
+                    current_position_cost = position['total_cost']
 
-                    # Store WT2 value at entry for profit target tracking
-                    entry_wt2 = float(current_df.iloc[-1]['wt2']) if 'wt2' in current_df.columns else None
+                # Calculate remaining capacity for this position
+                remaining_capacity = max_position_value - current_position_cost
 
-                    position = {
-                        'entry_price': option_price,
-                        'entry_date': current_date,
-                        'num_contracts': num_contracts,
-                        'stock_price_at_entry': current_price,
-                        'option_type': 'CALL',
-                        'strike_price': strike_price,
-                        'entry_wt2': entry_wt2
-                    }
+                if remaining_capacity > 0:
+                    # Calculate size of this buy based on scale-in aggression
+                    # Aggression determines what % of MAX position to buy each time
+                    buy_size_pct = scale_in_aggression / 100.0  # 0.2 to 1.0
+                    this_buy_value = max_position_value * buy_size_pct
 
-                    # Format date properly for JSON storage
-                    if hasattr(current_date, 'isoformat'):
-                        date_str = current_date.isoformat()
-                    else:
-                        date_str = str(current_date)
+                    # Don't exceed remaining capacity
+                    this_buy_value = min(this_buy_value, remaining_capacity)
 
-                    logger.info(f"BUY trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={date_str}")
+                    # Calculate number of contracts for this buy
+                    num_contracts = int(this_buy_value / (option_price * 100))
 
-                    trades.append({
-                        'date': date_str,
-                        'action': 'BUY',
-                        'signal_type': 'BUY',
-                        'stock_price': current_price,
-                        'option_type': 'CALL',
-                        'strike_price': strike_price,
-                        'option_price': option_price,
-                        'quantity': num_contracts,
-                        'total_cost': cost,
-                        'balance': balance
-                    })
+                    if num_contracts > 0:
+                        cost = num_contracts * option_price * 100
+                        balance -= cost
+
+                        # Store WT2 value at first entry for profit target tracking
+                        entry_wt2 = float(current_df.iloc[-1]['wt2']) if 'wt2' in current_df.columns else None
+
+                        if position is None:
+                            # First entry - create new position
+                            position = {
+                                'entries': [],  # Track all entries
+                                'num_contracts': num_contracts,
+                                'total_cost': cost,
+                                'option_type': 'CALL',
+                                'strike_price': strike_price,
+                                'entry_wt2': entry_wt2,
+                                'expiry_date': expiry_date,
+                                'first_entry_date': current_date
+                            }
+                        else:
+                            # Scaling in - add to existing position
+                            position['num_contracts'] += num_contracts
+                            position['total_cost'] += cost
+
+                        # Record this entry
+                        position['entries'].append({
+                            'date': current_date,
+                            'stock_price': current_price,
+                            'option_price': option_price,
+                            'num_contracts': num_contracts,
+                            'cost': cost,
+                            'volatility': current_volatility
+                        })
+
+                        # Calculate average entry price
+                        avg_entry_price = position['total_cost'] / (position['num_contracts'] * 100)
+
+                        # Format dates
+                        if hasattr(current_date, 'isoformat'):
+                            date_str = current_date.isoformat()
+                        else:
+                            date_str = str(current_date)
+
+                        if hasattr(expiry_date, 'isoformat'):
+                            expiry_str = expiry_date.isoformat()
+                        elif hasattr(expiry_date, 'strftime'):
+                            expiry_str = expiry_date.strftime('%Y-%m-%d')
+                        else:
+                            expiry_str = str(expiry_date)
+
+                        is_scale_in = len(position['entries']) > 1
+
+                        logger.info(f"{'SCALE-IN' if is_scale_in else 'INITIAL'} BUY - "
+                                   f"Stock: ${current_price:.2f}, Strike: ${strike_price:.2f}, "
+                                   f"Option: ${option_price:.2f}, DTE: {days_to_expiry}, "
+                                   f"Contracts: +{num_contracts} (Total: {position['num_contracts']}), "
+                                   f"Avg Entry: ${avg_entry_price:.2f}")
+
+                        trades.append({
+                            'date': date_str,
+                            'action': 'BUY',
+                            'signal_type': 'SCALE_IN' if is_scale_in else 'INITIAL_BUY',
+                            'stock_price': current_price,
+                            'option_type': 'CALL',
+                            'strike_price': strike_price,
+                            'option_price': option_price,
+                            'quantity': num_contracts,
+                            'total_cost': cost,
+                            'balance': balance,
+                            'days_to_expiry': days_to_expiry,
+                            'expiry_date': expiry_str,
+                            'implied_volatility': current_volatility,
+                            'cumulative_contracts': position['num_contracts'],
+                            'avg_entry_price': avg_entry_price,
+                            'entry_number': len(position['entries'])
+                        })
             
             # Modified SELL logic: allow SELL if crossdown occurs and WT2 moved +30 from entry
             # even if absolute WT2 value is below +10
@@ -310,15 +555,18 @@ class BacktestEngine:
 
             # Exit position on regular SELL signal OR modified sell (crossdown with +30 move)
             if (signal == 'SELL' or modified_sell_signal) and position is not None:
-                # Exit position
+                # Exit entire accumulated position
                 exit_price = option_price
                 proceeds = position['num_contracts'] * exit_price * 100
                 balance += proceeds
 
-                # Calculate P&L
-                cost = position['num_contracts'] * position['entry_price'] * 100
+                # Calculate P&L based on total cost of all entries
+                cost = position['total_cost']
                 pnl = proceeds - cost
                 pnl_pct = (pnl / cost) * 100 if cost > 0 else 0
+
+                # Calculate average entry price for logging
+                avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
 
                 # Format dates properly
                 if hasattr(current_date, 'isoformat'):
@@ -326,13 +574,30 @@ class BacktestEngine:
                 else:
                     exit_date_str = str(current_date)
 
-                entry_date_obj = position['entry_date']
+                # Use first entry date
+                entry_date_obj = position['first_entry_date']
                 if hasattr(entry_date_obj, 'isoformat'):
                     entry_date_str = entry_date_obj.isoformat()
                 else:
                     entry_date_str = str(entry_date_obj)
 
-                logger.info(f"SELL trade date: index={i}, raw={df.index[i]}, converted={current_date}, iso={exit_date_str}")
+                # Format expiry date from position
+                expiry_ts = position.get('expiry_date')
+                if hasattr(expiry_ts, 'isoformat'):
+                    expiry_str = expiry_ts.isoformat()
+                elif hasattr(expiry_ts, 'strftime'):
+                    expiry_str = expiry_ts.strftime('%Y-%m-%d')
+                else:
+                    expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
+
+                # Get first entry details
+                first_entry = position['entries'][0] if position['entries'] else {}
+                first_stock_price = first_entry.get('stock_price', 0)
+
+                logger.info(f"SELL trade - Stock: ${current_price:.2f}, Strike: ${position['strike_price']:.2f}, "
+                           f"Option: ${exit_price:.2f} (avg entry: ${avg_entry_price:.2f}), "
+                           f"Contracts: {position['num_contracts']} ({len(position['entries'])} entries), "
+                           f"DTE: {days_to_expiry}, Expiry: {expiry_str}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
 
                 trades.append({
                     'date': exit_date_str,
@@ -347,12 +612,18 @@ class BacktestEngine:
                     'balance': balance,
                     # Entry details for reference
                     'entry_date': entry_date_str,
-                    'entry_stock_price': position['stock_price_at_entry'],
-                    'entry_option_price': position['entry_price'],
+                    'entry_stock_price': first_stock_price,
+                    'entry_option_price': avg_entry_price,
                     'entry_cost': cost,
                     # P&L
                     'pnl': pnl,
-                    'pnl_pct': pnl_pct
+                    'pnl_pct': pnl_pct,
+                    'days_to_expiry': days_to_expiry,
+                    'expiry_date': expiry_str,
+                    'implied_volatility': current_volatility,
+                    # Scale-in details
+                    'num_entries': len(position['entries']),
+                    'avg_entry_price': avg_entry_price
                 })
 
                 position = None
@@ -378,11 +649,33 @@ class BacktestEngine:
         # Close any open position at end
         if position is not None:
             final_stock_price = float(df.iloc[-1]['close'])
-            final_price = final_stock_price * options_multiplier
-            proceeds = position['num_contracts'] * final_price * 100
+
+            # Calculate final option price using Black-Scholes
+            final_volatility = historical_volatility.iloc[-1] if len(historical_volatility) > 0 else 0.3
+
+            # Get final date and calculate remaining DTE
+            final_index_value = df.index[len(df) - 1]
+            if isinstance(final_index_value, pd.Timestamp):
+                final_date_ts = final_index_value.tz_localize(None) if final_index_value.tz is not None else final_index_value
+            else:
+                final_date_ts = pd.Timestamp(final_index_value)
+
+            expiry_ts = position['expiry_date']
+            final_days_to_expiry = max((expiry_ts - final_date_ts).days, 1)
+
+            final_option_price = self.options_pricer.get_option_price(
+                stock_price=final_stock_price,
+                strike_price=position['strike_price'],
+                days_to_expiration=final_days_to_expiry,
+                volatility=final_volatility,
+                option_type=position['option_type']
+            )
+
+            proceeds = position['num_contracts'] * final_option_price * 100
             balance += proceeds
 
-            cost = position['num_contracts'] * position['entry_price'] * 100
+            # Use total_cost from all accumulated entries
+            cost = position['total_cost']
             pnl = proceeds - cost
 
             # Get final date properly - use the same approach as in the loop
@@ -406,11 +699,26 @@ class BacktestEngine:
             else:
                 final_date_str = str(final_date)
 
-            entry_date_obj = position['entry_date']
+            # Use first entry date
+            entry_date_obj = position['first_entry_date']
             if hasattr(entry_date_obj, 'isoformat'):
                 entry_date_str = entry_date_obj.isoformat()
             else:
                 entry_date_str = str(entry_date_obj)
+
+            # Format expiry date from position
+            expiry_ts = position.get('expiry_date')
+            if hasattr(expiry_ts, 'isoformat'):
+                expiry_str = expiry_ts.isoformat()
+            elif hasattr(expiry_ts, 'strftime'):
+                expiry_str = expiry_ts.strftime('%Y-%m-%d')
+            else:
+                expiry_str = str(expiry_ts) if expiry_ts else 'N/A'
+
+            # Get first entry details and calculate average entry price
+            first_entry = position['entries'][0] if position['entries'] else {}
+            first_stock_price = first_entry.get('stock_price', 0)
+            avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
 
             trades.append({
                 'date': final_date_str,
@@ -419,18 +727,24 @@ class BacktestEngine:
                 'stock_price': final_stock_price,
                 'option_type': position['option_type'],
                 'strike_price': position['strike_price'],
-                'option_price': final_price,
+                'option_price': final_option_price,
                 'quantity': position['num_contracts'],
                 'total_proceeds': proceeds,
                 'balance': balance,
                 # Entry details for reference
                 'entry_date': entry_date_str,
-                'entry_stock_price': position['stock_price_at_entry'],
-                'entry_option_price': position['entry_price'],
+                'entry_stock_price': first_stock_price,
+                'entry_option_price': avg_entry_price,
                 'entry_cost': cost,
                 # P&L
                 'pnl': pnl,
-                'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0
+                'pnl_pct': (pnl / cost) * 100 if cost > 0 else 0,
+                'days_to_expiry': final_days_to_expiry,
+                'expiry_date': expiry_str,
+                'implied_volatility': final_volatility,
+                # Scale-in details
+                'num_entries': len(position['entries']),
+                'avg_entry_price': avg_entry_price
             })
         
         # Debug logging
@@ -461,9 +775,28 @@ class BacktestEngine:
         trades = results['trades']
         equity_curve = results['equity_curve']
         final_balance = results['final_balance']
-        
-        # Total return
+
+        # Total return (based on entire account balance)
         total_return = ((final_balance - initial_balance) / initial_balance) * 100
+        total_return_dollars = final_balance - initial_balance
+
+        # Calculate capital efficiency return (return based on max capital deployed)
+        # Track the maximum capital deployed at any point during the backtest
+        max_capital_deployed = 0
+        current_position_cost = 0
+
+        for trade in trades:
+            if trade['action'] == 'BUY':
+                # Add this buy to current position cost
+                current_position_cost += trade.get('total_cost', 0)
+                # Track the max
+                max_capital_deployed = max(max_capital_deployed, current_position_cost)
+            elif trade['action'] == 'SELL':
+                # Position closed, reset current cost
+                current_position_cost = 0
+
+        # Calculate return on capital employed (ROCE)
+        capital_efficiency_return = ((total_return_dollars) / max_capital_deployed * 100) if max_capital_deployed > 0 else 0
         
         # Win rate
         winning_trades = [t for t in trades if t.get('pnl', 0) > 0]
@@ -496,7 +829,11 @@ class BacktestEngine:
         
         return {
             'total_return': total_return,
+            'total_return_dollars': total_return_dollars,
+            'capital_efficiency_return': capital_efficiency_return,
+            'max_capital_deployed': max_capital_deployed,
             'final_balance': final_balance,
+            'initial_balance': initial_balance,
             'total_trades': total_closed_trades,
             'win_rate': win_rate,
             'avg_win': avg_win,
