@@ -99,7 +99,7 @@ This will show you:
 ### Why Different?
 - Time value: 1-year options have significant time value
 - Volatility: Market expects ~25% annual moves
-- Risk-free rate: 4.5% adds to option value
+- Risk-free rate: assumed ~4.5% (use current market/configured rate) adds to option value
 
 ## What to Watch For
 
