@@ -440,14 +440,15 @@ class BacktestEngine:
                 # Calculate maximum position value allowed
                 max_position_value = balance * (max_position_size_pct / 100.0)
 
-                # Calculate current position value (if any)
-                current_position_value = 0
+                # Calculate current position cost (if any)
+                # Use the actual cost paid, not current market value
+                current_position_cost = 0
                 if position is not None:
-                    # Mark to market current position
-                    current_position_value = position['num_contracts'] * option_price * 100
+                    # Use total cost paid for all entries so far
+                    current_position_cost = position['total_cost']
 
                 # Calculate remaining capacity for this position
-                remaining_capacity = max_position_value - current_position_value
+                remaining_capacity = max_position_value - current_position_cost
 
                 if remaining_capacity > 0:
                     # Calculate size of this buy based on scale-in aggression

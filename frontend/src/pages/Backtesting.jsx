@@ -4,17 +4,14 @@ import { backtestAPI, strategyAPI } from '../services/api'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 
 function Backtesting() {
-  // Set default dates to past dates (1 year ago to 1 month ago)
+  // Set default dates: Jan 1, 2025 to current date
   const getDefaultDates = () => {
     const today = new Date()
-    const oneMonthAgo = new Date(today)
-    oneMonthAgo.setMonth(today.getMonth() - 1)
-    const oneYearAgo = new Date(today)
-    oneYearAgo.setFullYear(today.getFullYear() - 1)
-    
+    const startOfYear = new Date(2025, 0, 1)  // January 1, 2025
+
     return {
-      start: oneYearAgo.toISOString().split('T')[0],
-      end: oneMonthAgo.toISOString().split('T')[0]
+      start: startOfYear.toISOString().split('T')[0],
+      end: today.toISOString().split('T')[0]
     }
   }
   
@@ -186,9 +183,9 @@ function Backtesting() {
                 className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
               >
                 <option value="1h">1 Hour</option>
-                <option value="1d">1 Day</option>
-                <option value="15m">15 Minutes</option>
-                <option value="5m">5 Minutes</option>
+                <option value="4h">4 Hours</option>
+                <option value="1d">Daily</option>
+                <option value="1wk">Weekly</option>
               </select>
             </div>
 
@@ -331,9 +328,9 @@ function Backtesting() {
               </p>
               <p className={`text-2xl font-bold ${backtestResult.metrics.total_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 {backtestResult.metrics.total_return?.toFixed(2)}%
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                ${backtestResult.metrics.total_return_dollars?.toFixed(2) || '0.00'}
+                <span className="text-base ml-2">
+                  (${backtestResult.metrics.total_return_dollars?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '0.00'})
+                </span>
               </p>
               <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
                 Percentage return based on your entire account balance (initial: ${backtestResult.metrics.initial_balance?.toLocaleString() || '0'}).
@@ -348,8 +345,8 @@ function Backtesting() {
               <p className={`text-2xl font-bold ${backtestResult.metrics.capital_efficiency_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 {backtestResult.metrics.capital_efficiency_return?.toFixed(2)}%
               </p>
-              <p className="text-xs text-gray-400 mt-1">
-                Max deployed: ${backtestResult.metrics.max_capital_deployed?.toFixed(2) || '0.00'}
+              <p className="text-sm text-gray-600 mt-1">
+                Max: ${backtestResult.metrics.max_capital_deployed?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '0.00'}
               </p>
               <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg z-10">
                 Return based on maximum capital actually deployed in positions. Shows capital efficiency - how well you used the money you risked.
