@@ -10,7 +10,7 @@ Provides realistic options price estimation based on:
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
-from typing import Tuple
+from typing import Tuple, Optional
 import logging
 import os
 
