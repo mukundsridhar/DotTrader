@@ -12,21 +12,49 @@ import pandas as pd
 from scipy.stats import norm
 from typing import Tuple
 import logging
+import os
 
 logger = logging.getLogger(__name__)
+
+# Default risk-free rate (annualized).
+# Can be overridden at runtime via the RISK_FREE_RATE environment variable.
+# NOTE: This fallback should be periodically reviewed and updated to reflect
+# prevailing market conditions if no explicit configuration is provided.
+DEFAULT_RISK_FREE_RATE = 0.045
+_env_risk_free_rate = os.getenv("RISK_FREE_RATE")
+if _env_risk_free_rate is not None:
+    try:
+        DEFAULT_RISK_FREE_RATE = float(_env_risk_free_rate)
+    except ValueError:
+        logger.warning(
+            "Invalid RISK_FREE_RATE environment value '%s'; falling back to %.4f",
+            _env_risk_free_rate,
+            DEFAULT_RISK_FREE_RATE,
+        )
 
 
 class BlackScholesOptionsPricer:
     """Calculate options prices using Black-Scholes model with historical volatility."""
 
-    def __init__(self, risk_free_rate: float = 0.045):
+    def __init__(self, risk_free_rate: Optional[float] = None):
         """
         Initialize the options pricer.
 
         Args:
-            risk_free_rate: Annual risk-free interest rate (default 4.5% for 2024-2025)
+            risk_free_rate: Annual risk-free interest rate. If None (the default),
+                the value is taken from the RISK_FREE_RATE environment variable
+                when set, otherwise from DEFAULT_RISK_FREE_RATE defined in this
+                module. These defaults should be reviewed periodically to ensure
+                they reflect current market conditions.
         """
-        self.risk_free_rate = risk_free_rate
+        if risk_free_rate is None:
+            self.risk_free_rate = DEFAULT_RISK_FREE_RATE
+            logger.info(
+                "Using default risk-free rate: %.4f (set via env RISK_FREE_RATE or module default)",
+                self.risk_free_rate,
+            )
+        else:
+            self.risk_free_rate = risk_free_rate
 
     def calculate_historical_volatility(
         self,
