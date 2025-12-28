@@ -26,10 +26,14 @@ function Backtesting() {
     timeframe: '1d',
     options_dte: 365,  // Days to expiration for options (default 1 year)
     position_size_pct: 10,  // Max percentage of balance to use per position (default 10%)
-    scale_in_aggression: 100  // Scale-in aggression (20-100%, default 100% = most aggressive)
+    scale_in_aggression: 100,  // Scale-in aggression (20-100%, default 100% = most aggressive)
+    use_ema_filter: false,  // 200-day EMA trend filter (default off)
+    stop_loss_pct: 0,  // Stop-loss percentage (0 = disabled)
+    take_profit_pct: 0  // Take-profit percentage (0 = disabled)
   })
   
   const [backtestResult, setBacktestResult] = useState(null)
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false)
 
   const { data: pastResults = [] } = useQuery({
     queryKey: ['backtest-results'],
@@ -40,23 +44,14 @@ function Backtesting() {
     mutationFn: (data) => backtestAPI.runBacktest(data),
     onSuccess: (response) => {
       const result = response.data
-      
+
       // Check if result has data
       if (!result || !result.metrics || Object.keys(result.metrics).length === 0) {
-        alert('Backtest completed but returned no results. This may happen if:\n' +
-              '- No data available for the selected date range\n' +
-              '- The strategy generated no trading signals\n' +
-              '- There was an error during backtesting\n\n' +
-              'Try a different date range or check the backend logs for details.')
         setBacktestResult(null)
         return
       }
-      
+
       setBacktestResult(result)
-      alert(`Backtest completed successfully!\n\n` +
-            `Total Return: ${result.metrics.total_return?.toFixed(2)}%\n` +
-            `Trades: ${result.metrics.total_trades}\n` +
-            `Win Rate: ${result.metrics.win_rate?.toFixed(1)}%`)
     },
     onError: (error) => {
       alert(`Error running backtest: ${error.response?.data?.detail || error.message}`)
@@ -228,39 +223,119 @@ function Backtesting() {
               </p>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Scale In Aggression
-              </label>
-              <div className="flex items-center gap-4">
-                <span className="text-xs text-gray-500 whitespace-nowrap">Least Aggressive (20%)</span>
-                <input
-                  type="range"
-                  name="scale_in_aggression"
-                  value={formData.scale_in_aggression}
-                  onChange={handleInputChange}
-                  min="20"
-                  max="100"
-                  step="5"
-                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                />
-                <span className="text-xs text-gray-500 whitespace-nowrap">Most Aggressive (100%)</span>
+          </div>
+
+          {/* Advanced Options Collapsible */}
+          <div className="mt-4 border border-gray-200 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+              className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <span className="text-sm font-medium text-gray-700">Advanced Options</span>
+              <svg
+                className={`w-5 h-5 text-gray-500 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {showAdvancedOptions && (
+              <div className="p-4 border-t border-gray-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Scale In Aggression
+                  </label>
+                  <div className="flex items-center gap-4">
+                    <span className="text-xs text-gray-500 whitespace-nowrap">Least (20%)</span>
+                    <input
+                      type="range"
+                      name="scale_in_aggression"
+                      value={formData.scale_in_aggression}
+                      onChange={handleInputChange}
+                      min="20"
+                      max="100"
+                      step="5"
+                      className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                    />
+                    <span className="text-xs text-gray-500 whitespace-nowrap">Most (100%)</span>
+                  </div>
+                  <div className="mt-2 text-center">
+                    <span className="text-sm font-medium text-indigo-600">
+                      {formData.scale_in_aggression}% - {formData.scale_in_aggression === 100 ? 'Full position in one buy' : `${formData.scale_in_aggression}% of max position per buy signal`}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Controls how aggressively to scale into positions. 100% = enter full position on first buy signal.
+                  </p>
+                </div>
+
+                <div className="flex items-start pt-2">
+                  <input
+                    type="checkbox"
+                    name="use_ema_filter"
+                    checked={formData.use_ema_filter}
+                    onChange={(e) => setFormData(prev => ({ ...prev, use_ema_filter: e.target.checked }))}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded cursor-pointer mt-1"
+                  />
+                  <div className="ml-2">
+                    <label className="block text-sm font-medium text-gray-700">
+                      200-Day EMA Trend Filter
+                    </label>
+                    <p className="mt-1 text-xs text-gray-500">
+                      Only enter positions when price is above the 200-day EMA. Prevents buying into downtrends.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Stop-Loss (%)
+                  </label>
+                  <input
+                    type="number"
+                    name="stop_loss_pct"
+                    value={formData.stop_loss_pct}
+                    onChange={handleInputChange}
+                    min="0"
+                    max="100"
+                    step="5"
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Exit if loss exceeds this %. 0 = disabled.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Take-Profit (%)
+                  </label>
+                  <input
+                    type="number"
+                    name="take_profit_pct"
+                    value={formData.take_profit_pct}
+                    onChange={handleInputChange}
+                    min="0"
+                    max="500"
+                    step="10"
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Exit when profit reaches this %. When set, VMC sell signals are ignored. 0 = use VMC signals.
+                  </p>
+                </div>
               </div>
-              <div className="mt-2 text-center">
-                <span className="text-sm font-medium text-indigo-600">
-                  {formData.scale_in_aggression}% - {formData.scale_in_aggression === 100 ? 'Full position in one buy' : `${formData.scale_in_aggression}% of max position per buy signal`}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-gray-500">
-                Controls how aggressively to scale into positions. 100% = enter full position on first buy signal. Lower values = accumulate position over multiple buy signals (e.g., 20% = buy 20% of max position each time).
-              </p>
-            </div>
+            )}
           </div>
 
           <button
             type="submit"
             disabled={backtestMutation.isPending}
-            className="w-full bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center"
+            className="mt-4 w-full bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center"
           >
             {backtestMutation.isPending && (
               <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -286,6 +361,107 @@ function Backtesting() {
               <p className="text-sm text-blue-700 mt-1">
                 Fetching historical data, calculating indicators, and simulating trades. This may take a minute.
               </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Success Message */}
+      {backtestResult && backtestResult.metrics && (
+        <div className="bg-green-50 border-2 border-green-300 rounded-lg p-6 mb-6">
+          <div className="flex">
+            <div className="flex-shrink-0">
+              <svg className="h-6 w-6 text-green-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3 flex-1">
+              <h3 className="text-base font-bold text-green-900">
+                ✓ Backtest Completed Successfully!
+              </h3>
+              <div className="mt-2 text-sm text-green-800">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <p className="font-semibold">Total Return:</p>
+                    <p className={`text-lg font-bold ${backtestResult.metrics.total_return >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                      {backtestResult.metrics.total_return?.toFixed(2)}%
+                      <span className="text-sm ml-1">
+                        (${backtestResult.metrics.total_return_dollars?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '0.00'})
+                      </span>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-semibold">Total Trades:</p>
+                    <p className="text-lg font-bold text-green-900">
+                      {backtestResult.metrics.total_trades}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-semibold">Win Rate:</p>
+                    <p className="text-lg font-bold text-green-900">
+                      {backtestResult.metrics.win_rate?.toFixed(1)}%
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Insufficient Capital Warning */}
+      {backtestResult && backtestResult.warnings && backtestResult.warnings.skipped_buys_count > 0 && (
+        <div className="bg-orange-50 border-2 border-orange-300 rounded-lg p-6 mb-6">
+          <div className="flex">
+            <div className="flex-shrink-0">
+              <svg className="h-6 w-6 text-orange-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3 flex-1">
+              <h3 className="text-base font-bold text-orange-900">
+                ⚠️ Insufficient Capital: {backtestResult.warnings.skipped_buys_count} Buy Signal{backtestResult.warnings.skipped_buys_count > 1 ? 's' : ''} Skipped
+              </h3>
+              <div className="mt-2 text-sm text-orange-800">
+                <p className="font-semibold">
+                  The strategy generated {backtestResult.warnings.skipped_buys_count} buy signal{backtestResult.warnings.skipped_buys_count > 1 ? 's' : ''}, but there wasn't enough capital to execute {backtestResult.warnings.skipped_buys_count > 1 ? 'them' : 'it'}.
+                </p>
+
+                {backtestResult.warnings.skipped_buys_sample && backtestResult.warnings.skipped_buys_sample.length > 0 && (
+                  <div className="mt-3 p-3 bg-orange-100 rounded border border-orange-200">
+                    <p className="font-semibold mb-2">Example from skipped signals:</p>
+                    {backtestResult.warnings.skipped_buys_sample.map((skip, idx) => (
+                      <div key={idx} className="mb-2 text-xs">
+                        <p>• Stock Price: <span className="font-mono">${skip.stock_price?.toFixed(2)}</span></p>
+                        <p>• Option Premium: <span className="font-mono">${skip.option_price?.toFixed(2)}/share</span></p>
+                        <p>• Required for 1 contract: <span className="font-mono font-semibold text-orange-900">${skip.required_for_one_contract?.toFixed(2)}</span></p>
+                        <p>• Available capital for this buy: <span className="font-mono">${skip.this_buy_value?.toFixed(2)}</span></p>
+                        <p>• Max allowed position size: <span className="font-mono">${skip.max_position_value?.toFixed(2)}</span></p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4">
+                  <p className="font-semibold mb-2">💡 Solutions:</p>
+                  <ul className="list-disc list-inside space-y-1 ml-2">
+                    <li><strong>Increase account size:</strong> More capital allows purchasing expensive option contracts</li>
+                    <li>
+                      <strong>Adjust max position size:</strong> Currently {formData.position_size_pct}%
+                      {formData.position_size_pct < 15
+                        ? ' - try increasing to 15-25% for better flexibility'
+                        : ' - consider adjusting based on your risk tolerance'}
+                    </li>
+                    <li>
+                      <strong>Reduce options DTE:</strong> Currently {formData.options_dte} days
+                      {formData.options_dte > 180
+                        ? ' - try shorter DTE (45-90 days) for cheaper premiums'
+                        : ' - shorter DTE options have lower premiums'}
+                    </li>
+                    <li><strong>Use a higher timeframe:</strong> Fewer signals means larger position sizes per trade</li>
+                  </ul>
+                </div>
+              </div>
             </div>
           </div>
         </div>

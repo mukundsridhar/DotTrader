@@ -44,7 +44,10 @@ class BacktestEngine:
         parameters: Dict[str, Any] = None,
         options_dte: int = 365,  # Days to expiration for options (default 1 year)
         max_position_size_pct: float = 10.0,  # Maximum position size as % of balance
-        scale_in_aggression: float = 100.0  # Scale-in aggression: 20% (least) to 100% (most)
+        scale_in_aggression: float = 100.0,  # Scale-in aggression: 20% (least) to 100% (most)
+        use_ema_filter: bool = False,  # 200-day EMA trend filter (entries only)
+        stop_loss_pct: float = 0.0,  # Stop-loss percentage (0 = disabled, e.g., 20 = exit at -20%)
+        take_profit_pct: float = 0.0  # Take-profit percentage (0 = disabled, e.g., 50 = exit at +50%)
     ) -> Dict[str, Any]:
         """
         Run backtest for a strategy.
@@ -173,7 +176,46 @@ class BacktestEngine:
                 if isinstance(df.index[0], pd.Timestamp) and df.index[0].year < 1980:
                     logger.error(f"Index contains epoch dates: {df.index[0]}")
                     raise ValueError("Market data contains invalid dates (epoch dates). Please try a different timeframe or date range.")
-            
+
+            # Fetch hourly data for exit checking if take-profit is enabled
+            hourly_df = None
+            if take_profit_pct > 0:
+                logger.info(f"Take-profit enabled ({take_profit_pct}%), fetching hourly data for exit resolution...")
+                try:
+                    hourly_df = await self.signal_engine.get_market_data(
+                        symbol,
+                        timeframe="1h",
+                        period=None,
+                        start_date=fetch_start,
+                        end_date=fetch_end
+                    )
+
+                    if not hourly_df.empty:
+                        # Process hourly data similar to daily
+                        hourly_date_col = None
+                        for col_name in ['datetime', 'date', 'Datetime', 'Date', 'index', 'Index']:
+                            if col_name in hourly_df.columns:
+                                hourly_date_col = col_name
+                                break
+
+                        if hourly_date_col:
+                            hourly_df[hourly_date_col] = pd.to_datetime(hourly_df[hourly_date_col])
+                            if hourly_df[hourly_date_col].dt.tz is not None:
+                                hourly_df[hourly_date_col] = hourly_df[hourly_date_col].dt.tz_localize(None)
+                            hourly_df = hourly_df[(hourly_df[hourly_date_col] >= start_date) & (hourly_df[hourly_date_col] <= end_date)]
+                            hourly_df.set_index(hourly_date_col, inplace=True)
+                        elif isinstance(hourly_df.index, pd.DatetimeIndex):
+                            if hourly_df.index.tz is not None:
+                                hourly_df.index = hourly_df.index.tz_localize(None)
+                            hourly_df = hourly_df[(hourly_df.index >= start_date) & (hourly_df.index <= end_date)]
+
+                        logger.info(f"Fetched {len(hourly_df)} hourly data points for exit resolution")
+                    else:
+                        logger.warning("Could not fetch hourly data, falling back to daily resolution for exits")
+                except Exception as e:
+                    logger.warning(f"Error fetching hourly data: {e}. Falling back to daily resolution for exits")
+                    hourly_df = None
+
             # Load strategy
             strategy_class = self.signal_engine._load_strategy_class(strategy_name)
             if not strategy_class:
@@ -192,7 +234,7 @@ class BacktestEngine:
                 raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
             
             # Run simulation
-            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression...")
+            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression, EMA filter: {use_ema_filter}...")
             results = self._simulate_trading(
                 df,
                 strategy,
@@ -200,7 +242,11 @@ class BacktestEngine:
                 symbol,
                 options_dte,
                 max_position_size_pct,
-                scale_in_aggression
+                scale_in_aggression,
+                use_ema_filter,
+                stop_loss_pct,
+                take_profit_pct,
+                hourly_df
             )
             
             logger.info(f"Simulation complete. Generated {len(results['trades'])} trades")
@@ -222,11 +268,15 @@ class BacktestEngine:
             )
             
             logger.info(f"Backtest completed. Total return: {metrics['total_return']:.2f}%")
-            
+
             return {
                 'metrics': metrics,
                 'trades': results['trades'],
-                'equity_curve': results['equity_curve']
+                'equity_curve': results['equity_curve'],
+                'warnings': {
+                    'skipped_buys_count': results.get('skipped_buys_count', 0),
+                    'skipped_buys_sample': results.get('skipped_buys_sample', [])
+                }
             }
             
         except Exception as e:
@@ -242,10 +292,14 @@ class BacktestEngine:
         symbol: str,
         options_dte: int = 365,
         max_position_size_pct: float = 10.0,
-        scale_in_aggression: float = 100.0
+        scale_in_aggression: float = 100.0,
+        use_ema_filter: bool = False,
+        stop_loss_pct: float = 0.0,
+        take_profit_pct: float = 0.0,
+        hourly_df: Optional[pd.DataFrame] = None
     ) -> Dict[str, Any]:
         """
-        Simulate trading on historical data with scale-in capability.
+        Simulate trading on historical data with scale-in capability, stop-loss, and take-profit.
 
         Args:
             df: Historical price data with indicators
@@ -255,6 +309,7 @@ class BacktestEngine:
             options_dte: Days to expiration for options
             max_position_size_pct: Maximum position size as % of balance
             scale_in_aggression: Percentage of max position per buy (20-100%)
+            hourly_df: Optional hourly data for higher-resolution exit checks (used when take-profit is enabled)
 
         Returns:
             Dict: Simulation results
@@ -264,13 +319,28 @@ class BacktestEngine:
         trades = []
         equity_curve = []
 
-        # Calculate historical volatility for the entire period
+        # Track skipped buy signals due to insufficient capital
+        skipped_buys = []
+
+        # Note: We intentionally do NOT use hourly volatility for option pricing.
+        # Hourly volatility with short windows produces unstable estimates that
+        # can cause impossible scenarios (option gaining value when stock drops).
+        # Instead, we use the daily volatility consistently for both entry and exit pricing.
+
+        # Calculate historical volatility for the entire period (daily data)
         historical_volatility = self.options_pricer.calculate_historical_volatility(
             df['close'], window=30
         )
 
+        # Calculate 200-day EMA if filter is enabled
+        ema_200 = None
+        if use_ema_filter:
+            ema_200 = df['close'].ewm(span=200, adjust=False).mean()
+            logger.info(f"Calculated 200-day EMA for trend filter")
+
         # Debug: Count signals generated
         signal_counts = {'BUY': 0, 'SELL': 0, 'HOLD': 0}
+        filtered_buy_signals = 0  # Track how many BUY signals were filtered out by EMA
 
         for i in range(len(df)):
             # Get data up to current point
@@ -437,6 +507,16 @@ class BacktestEngine:
 
             # Process BUY signal - with scale-in logic
             if signal == 'BUY':
+                # Apply 200 EMA filter if enabled
+                if use_ema_filter and ema_200 is not None:
+                    current_ema = ema_200.iloc[i]
+                    if current_price < current_ema:
+                        # Price is below 200 EMA - skip this buy signal
+                        filtered_buy_signals += 1
+                        if filtered_buy_signals <= 3:  # Log first 3 filtered signals
+                            logger.info(f"EMA FILTER: Skipped BUY at index {i} - Price ${current_price:.2f} < 200 EMA ${current_ema:.2f}")
+                        continue  # Skip to next iteration
+
                 # Calculate maximum position value allowed
                 max_position_value = balance * (max_position_size_pct / 100.0)
 
@@ -538,7 +618,20 @@ class BacktestEngine:
                             'avg_entry_price': avg_entry_price,
                             'entry_number': len(position['entries'])
                         })
-            
+                    else:
+                        # Buy signal but insufficient capital to buy even 1 contract
+                        logger.warning(f"SKIPPED BUY at index {i}: Insufficient capital. "
+                                      f"Option price: ${option_price:.2f}, "
+                                      f"Available: ${this_buy_value:.2f}, "
+                                      f"Needed for 1 contract: ${option_price * 100:.2f}")
+                        skipped_buys.append({
+                            'stock_price': current_price,
+                            'option_price': option_price,
+                            'max_position_value': max_position_value,
+                            'this_buy_value': this_buy_value,
+                            'required_for_one_contract': option_price * 100
+                        })
+
             # Modified SELL logic: allow SELL if crossdown occurs and WT2 moved +30 from entry
             # even if absolute WT2 value is below +10
             modified_sell_signal = False
@@ -553,10 +646,124 @@ class BacktestEngine:
                         modified_sell_signal = True
                         logger.info(f"Modified SELL at index {i}: WT2 crossdown at {current_wt2:.2f} (moved +{wt2_change:.2f} from entry {position['entry_wt2']:.2f})")
 
-            # Exit position on regular SELL signal OR modified sell (crossdown with +30 move)
-            if (signal == 'SELL' or modified_sell_signal) and position is not None:
+            # Stop-loss and take-profit check with hourly resolution
+            stop_loss_triggered = False
+            take_profit_triggered = False
+            hourly_exit_price = None
+            hourly_exit_date = None
+            hourly_exit_stock_price = None
+            hourly_days_to_expiry = None
+
+            if position is not None:
+                cost = position['total_cost']
+
+                # If take-profit is enabled and hourly data is available, check hourly bars for exits
+                if take_profit_pct > 0 and hourly_df is not None and not hourly_df.empty and i > 0:
+                    # Get previous and current daily bar dates
+                    prev_daily_date = df.index[i - 1]
+                    curr_daily_date = df.index[i]
+
+                    if isinstance(prev_daily_date, pd.Timestamp):
+                        prev_daily_date = prev_daily_date.tz_localize(None) if prev_daily_date.tz else prev_daily_date
+                    if isinstance(curr_daily_date, pd.Timestamp):
+                        curr_daily_date = curr_daily_date.tz_localize(None) if curr_daily_date.tz else curr_daily_date
+
+                    # Find hourly bars between these two daily bars
+                    hourly_mask = (hourly_df.index > prev_daily_date) & (hourly_df.index <= curr_daily_date)
+                    hourly_bars = hourly_df[hourly_mask]
+
+                    # Check each hourly bar for exit triggers
+                    for hourly_idx in range(len(hourly_bars)):
+                        hourly_bar = hourly_bars.iloc[hourly_idx]
+                        hourly_stock_price = float(hourly_bar['close'])
+                        hourly_date_val = hourly_bars.index[hourly_idx]
+
+                        # IMPORTANT: Use the DAILY volatility (current_volatility) for consistent pricing
+                        # Using hourly volatility creates inconsistency between entry and exit pricing
+                        # which can lead to impossible scenarios (option gaining value when stock drops)
+                        hourly_vol = current_volatility
+
+                        # Calculate remaining DTE for this hourly bar
+                        hourly_ts = pd.Timestamp(hourly_date_val) if not isinstance(hourly_date_val, pd.Timestamp) else hourly_date_val
+                        if hourly_ts.tz is not None:
+                            hourly_ts = hourly_ts.tz_localize(None)
+                        expiry_ts = position['expiry_date']
+                        hourly_dte = max((expiry_ts - hourly_ts).days, 1)
+
+                        # Calculate option price at this hourly bar
+                        hourly_option_price = self.options_pricer.get_option_price(
+                            stock_price=hourly_stock_price,
+                            strike_price=position['strike_price'],
+                            days_to_expiration=hourly_dte,
+                            volatility=hourly_vol,
+                            option_type=position['option_type']
+                        )
+
+                        # Calculate P&L at this hourly bar
+                        hourly_value = position['num_contracts'] * hourly_option_price * 100
+                        hourly_pnl_pct = ((hourly_value - cost) / cost) * 100 if cost > 0 else 0
+
+                        # Check take-profit trigger
+                        if hourly_pnl_pct >= take_profit_pct:
+                            take_profit_triggered = True
+                            hourly_exit_price = hourly_option_price
+                            hourly_exit_date = hourly_date_val
+                            hourly_exit_stock_price = hourly_stock_price
+                            hourly_days_to_expiry = hourly_dte
+                            logger.info(f"HOURLY TAKE-PROFIT TRIGGERED at {hourly_date_val}: P&L {hourly_pnl_pct:.1f}% >= +{take_profit_pct:.0f}% threshold (stock ${hourly_stock_price:.2f})")
+                            break
+
+                        # Check stop-loss trigger
+                        if stop_loss_pct > 0 and hourly_pnl_pct <= -stop_loss_pct:
+                            stop_loss_triggered = True
+                            hourly_exit_price = hourly_option_price
+                            hourly_exit_date = hourly_date_val
+                            hourly_exit_stock_price = hourly_stock_price
+                            hourly_days_to_expiry = hourly_dte
+                            logger.info(f"HOURLY STOP-LOSS TRIGGERED at {hourly_date_val}: P&L {hourly_pnl_pct:.1f}% <= -{stop_loss_pct:.0f}% threshold (stock ${hourly_stock_price:.2f})")
+                            break
+
+                # If no hourly exit triggered, check at daily resolution (fallback)
+                if not take_profit_triggered and not stop_loss_triggered:
+                    current_value = position['num_contracts'] * option_price * 100
+                    current_pnl_pct = ((current_value - cost) / cost) * 100 if cost > 0 else 0
+
+                    # Check stop-loss
+                    if stop_loss_pct > 0 and current_pnl_pct <= -stop_loss_pct:
+                        stop_loss_triggered = True
+                        logger.info(f"STOP-LOSS TRIGGERED at daily bar {i}: P&L {current_pnl_pct:.1f}% <= -{stop_loss_pct:.0f}% threshold")
+
+                    # Check take-profit (only if take_profit_pct > 0 but no hourly data)
+                    if take_profit_pct > 0 and current_pnl_pct >= take_profit_pct:
+                        take_profit_triggered = True
+                        logger.info(f"TAKE-PROFIT TRIGGERED at daily bar {i}: P&L {current_pnl_pct:.1f}% >= +{take_profit_pct:.0f}% threshold")
+
+            # Exit position logic:
+            # - If take_profit_pct is set: IGNORE VuManChu signals, only exit on take-profit or stop-loss
+            # - If take_profit_pct is 0: use normal signals (SELL, modified_sell, stop_loss)
+            should_exit = False
+            if position is not None:
+                if take_profit_pct > 0:
+                    # Take-profit mode: only exit on profit target or stop-loss, ignore VMC signals
+                    should_exit = take_profit_triggered or stop_loss_triggered
+                else:
+                    # Normal mode: exit on any sell signal or stop-loss
+                    should_exit = signal == 'SELL' or modified_sell_signal or stop_loss_triggered
+
+            if should_exit and position is not None:
+                # Use hourly exit values if available, otherwise use daily
+                if hourly_exit_price is not None:
+                    exit_price = hourly_exit_price
+                    exit_date_actual = hourly_exit_date
+                    exit_stock_price = hourly_exit_stock_price
+                    exit_days_to_expiry = hourly_days_to_expiry
+                else:
+                    exit_price = option_price
+                    exit_date_actual = current_date
+                    exit_stock_price = current_price
+                    exit_days_to_expiry = days_to_expiry
+
                 # Exit entire accumulated position
-                exit_price = option_price
                 proceeds = position['num_contracts'] * exit_price * 100
                 balance += proceeds
 
@@ -568,11 +775,11 @@ class BacktestEngine:
                 # Calculate average entry price for logging
                 avg_entry_price = cost / (position['num_contracts'] * 100) if position['num_contracts'] > 0 else 0
 
-                # Format dates properly
-                if hasattr(current_date, 'isoformat'):
-                    exit_date_str = current_date.isoformat()
+                # Format dates properly - use the actual exit date (could be hourly)
+                if hasattr(exit_date_actual, 'isoformat'):
+                    exit_date_str = exit_date_actual.isoformat()
                 else:
-                    exit_date_str = str(current_date)
+                    exit_date_str = str(exit_date_actual)
 
                 # Use first entry date
                 entry_date_obj = position['first_entry_date']
@@ -594,16 +801,24 @@ class BacktestEngine:
                 first_entry = position['entries'][0] if position['entries'] else {}
                 first_stock_price = first_entry.get('stock_price', 0)
 
-                logger.info(f"SELL trade - Stock: ${current_price:.2f}, Strike: ${position['strike_price']:.2f}, "
+                # Determine signal type for logging
+                if take_profit_triggered:
+                    signal_type_str = 'TAKE_PROFIT'
+                elif stop_loss_triggered:
+                    signal_type_str = 'STOP_LOSS'
+                else:
+                    signal_type_str = 'SELL'
+
+                logger.info(f"{signal_type_str} trade - Stock: ${exit_stock_price:.2f}, Strike: ${position['strike_price']:.2f}, "
                            f"Option: ${exit_price:.2f} (avg entry: ${avg_entry_price:.2f}), "
                            f"Contracts: {position['num_contracts']} ({len(position['entries'])} entries), "
-                           f"DTE: {days_to_expiry}, Expiry: {expiry_str}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
+                           f"DTE: {exit_days_to_expiry}, Expiry: {expiry_str}, P&L: ${pnl:.2f} ({pnl_pct:.1f}%)")
 
                 trades.append({
                     'date': exit_date_str,
                     'action': 'SELL',
-                    'signal_type': 'SELL',
-                    'stock_price': current_price,
+                    'signal_type': signal_type_str,
+                    'stock_price': exit_stock_price,
                     'option_type': position['option_type'],
                     'strike_price': position['strike_price'],
                     'option_price': exit_price,
@@ -618,9 +833,10 @@ class BacktestEngine:
                     # P&L
                     'pnl': pnl,
                     'pnl_pct': pnl_pct,
-                    'days_to_expiry': days_to_expiry,
+                    'days_to_expiry': exit_days_to_expiry,
                     'expiry_date': expiry_str,
                     'implied_volatility': current_volatility,
+                    'hourly_resolution': hourly_exit_price is not None,  # Flag to show if hourly resolution was used
                     # Scale-in details
                     'num_entries': len(position['entries']),
                     'avg_entry_price': avg_entry_price
@@ -749,12 +965,24 @@ class BacktestEngine:
         
         # Debug logging
         logger.info(f"Signal generation summary: BUY={signal_counts['BUY']}, SELL={signal_counts['SELL']}, HOLD={signal_counts['HOLD']}")
+        if use_ema_filter:
+            logger.info(f"EMA Filter: Filtered out {filtered_buy_signals} BUY signals (price below 200 EMA)")
         logger.info(f"Trades executed: {len(trades)}")
+
+        # Log skipped buys
+        if skipped_buys:
+            logger.warning(f"IMPORTANT: {len(skipped_buys)} buy signals were skipped due to insufficient capital!")
+            logger.warning(f"This typically happens when: (1) Account size is too small, (2) Max position size % is too low, or (3) Options are too expensive (high DTE/volatility)")
+            if skipped_buys:
+                example = skipped_buys[0]
+                logger.warning(f"Example: Option price ${example['option_price']:.2f} required ${example['required_for_one_contract']:.2f} for 1 contract, but only ${example['this_buy_value']:.2f} was available")
 
         return {
             'trades': trades,
             'equity_curve': equity_curve,
-            'final_balance': balance
+            'final_balance': balance,
+            'skipped_buys_count': len(skipped_buys),
+            'skipped_buys_sample': skipped_buys[:3] if skipped_buys else []  # Return first 3 examples
         }
     
     def _calculate_metrics(
