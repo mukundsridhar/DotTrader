@@ -26,6 +26,26 @@ detect_os() {
 
 OS=$(detect_os)
 
+# Get the correct venv activation script path based on OS
+get_venv_activate() {
+    if [ "$OS" = "windows" ]; then
+        echo "$PROJECT_DIR/venv/Scripts/activate"
+    else
+        echo "$PROJECT_DIR/venv/bin/activate"
+    fi
+}
+
+# Get the correct Python command based on OS
+get_python_cmd() {
+    if [ "$OS" = "windows" ]; then
+        echo "python"
+    else
+        echo "python3"
+    fi
+}
+
+PYTHON_CMD=$(get_python_cmd)
+
 echo -e "${GREEN}=========================================${NC}"
 echo -e "${GREEN}   DotTrader Startup Script${NC}"
 echo -e "${GREEN}   Detected OS: $OS${NC}"
@@ -69,11 +89,11 @@ fi
 # Check if virtual environment exists
 if [ ! -d "$PROJECT_DIR/venv" ]; then
     echo -e "${YELLOW}Virtual environment not found. Creating...${NC}"
-    python3 -m venv "$PROJECT_DIR/venv"
+    $PYTHON_CMD -m venv "$PROJECT_DIR/venv"
     echo -e "${GREEN}Virtual environment created${NC}"
     
     echo -e "${YELLOW}Installing Python dependencies...${NC}"
-    source "$PROJECT_DIR/venv/bin/activate"
+    source "$(get_venv_activate)"
     pip install --upgrade pip
     pip install -r "$PROJECT_DIR/requirements.txt"
     echo -e "${GREEN}Dependencies installed${NC}"
@@ -82,8 +102,8 @@ fi
 # Check if database exists
 if [ ! -f "$PROJECT_DIR/dottrader.db" ]; then
     echo -e "${YELLOW}Database not found. Initializing...${NC}"
-    source "$PROJECT_DIR/venv/bin/activate"
-    python3 -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
+    source "$(get_venv_activate)"
+    $PYTHON_CMD -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
     echo -e "${GREEN}Database initialized with VuManChu Cipher B strategy${NC}"
 fi
 

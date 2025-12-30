@@ -26,7 +26,7 @@ class BacktestRequest(BaseModel):
     timeframe: str = "1h"
     options_dte: int = 365  # Days to expiration for options
     position_size_pct: float = 10.0  # Max percentage of balance to use per position
-    scale_in_aggression: float = 100.0  # Scale-in aggression (20-100%)
+    scale_in_aggression: float = 25.0  # Scale-in aggression (5-100%)
     use_ema_filter: bool = False  # 200-day EMA trend filter (entries only)
     stop_loss_pct: float = 0.0  # Stop-loss percentage (0 = disabled, e.g., 20 = exit at -20%)
     take_profit_pct: float = 0.0  # Take-profit percentage (0 = disabled, e.g., 50 = exit at +50%)

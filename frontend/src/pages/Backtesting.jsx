@@ -26,7 +26,7 @@ function Backtesting() {
     timeframe: '1d',
     options_dte: 365,  // Days to expiration for options (default 1 year)
     position_size_pct: 10,  // Max percentage of balance to use per position (default 10%)
-    scale_in_aggression: 100,  // Scale-in aggression (20-100%, default 100% = most aggressive)
+    scale_in_aggression: 25,  // Scale-in aggression (5-100%, default 25%)
     use_ema_filter: false,  // 200-day EMA trend filter (default off)
     stop_loss_pct: 0,  // Stop-loss percentage (0 = disabled)
     take_profit_pct: 0  // Take-profit percentage (0 = disabled)
@@ -250,13 +250,13 @@ function Backtesting() {
                     Scale In Aggression
                   </label>
                   <div className="flex items-center gap-4">
-                    <span className="text-xs text-gray-500 whitespace-nowrap">Least (20%)</span>
+                    <span className="text-xs text-gray-500 whitespace-nowrap">Least (5%)</span>
                     <input
                       type="range"
                       name="scale_in_aggression"
                       value={formData.scale_in_aggression}
                       onChange={handleInputChange}
-                      min="20"
+                      min="5"
                       max="100"
                       step="5"
                       className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"

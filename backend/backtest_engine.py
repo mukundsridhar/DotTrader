@@ -44,7 +44,7 @@ class BacktestEngine:
         parameters: Dict[str, Any] = None,
         options_dte: int = 365,  # Days to expiration for options (default 1 year)
         max_position_size_pct: float = 10.0,  # Maximum position size as % of balance
-        scale_in_aggression: float = 100.0,  # Scale-in aggression: 20% (least) to 100% (most)
+        scale_in_aggression: float = 25.0,  # Scale-in aggression: 5% (least) to 100% (most)
         use_ema_filter: bool = False,  # 200-day EMA trend filter (entries only)
         stop_loss_pct: float = 0.0,  # Stop-loss percentage (0 = disabled, e.g., 20 = exit at -20%)
         take_profit_pct: float = 0.0  # Take-profit percentage (0 = disabled, e.g., 50 = exit at +50%)
@@ -61,7 +61,7 @@ class BacktestEngine:
             timeframe: Data timeframe
             options_dte: Days to expiration for options contracts (default 365 for 1-year LEAPS)
             max_position_size_pct: Maximum position size as % of balance (default 10%)
-            scale_in_aggression: Percentage of max position per buy (20-100%, default 100%)
+            scale_in_aggression: Percentage of max position per buy (5-100%, default 25%)
             parameters: Strategy parameters
 
         Returns:
@@ -292,7 +292,7 @@ class BacktestEngine:
         symbol: str,
         options_dte: int = 365,
         max_position_size_pct: float = 10.0,
-        scale_in_aggression: float = 100.0,
+        scale_in_aggression: float = 25.0,
         use_ema_filter: bool = False,
         stop_loss_pct: float = 0.0,
         take_profit_pct: float = 0.0,
@@ -308,7 +308,7 @@ class BacktestEngine:
             symbol: Stock symbol
             options_dte: Days to expiration for options
             max_position_size_pct: Maximum position size as % of balance
-            scale_in_aggression: Percentage of max position per buy (20-100%)
+            scale_in_aggression: Percentage of max position per buy (5-100%)
             hourly_df: Optional hourly data for higher-resolution exit checks (used when take-profit is enabled)
 
         Returns:
