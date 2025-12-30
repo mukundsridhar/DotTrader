@@ -181,7 +181,9 @@ start_backend() {
             fi
             ;;
         windows)
-            start cmd /k "cd /d $PROJECT_DIR && venv\\Scripts\\activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
+            # Convert Unix path to Windows path for cmd.exe
+            WIN_PROJECT_DIR=$(cygpath -w "$PROJECT_DIR" 2>/dev/null || echo "$PROJECT_DIR" | sed 's|^/\([a-zA-Z]\)/|\1:/|; s|/|\\|g')
+            start cmd /k "cd /d \"$WIN_PROJECT_DIR\" && venv\\Scripts\\activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
             ;;
     esac
 }
@@ -206,7 +208,9 @@ start_frontend() {
             fi
             ;;
         windows)
-            start cmd /k "cd /d $PROJECT_DIR\\frontend && npm run dev"
+            # Convert Unix path to Windows path for cmd.exe
+            WIN_PROJECT_DIR=$(cygpath -w "$PROJECT_DIR" 2>/dev/null || echo "$PROJECT_DIR" | sed 's|^/\([a-zA-Z]\)/|\1:/|; s|/|\\|g')
+            start cmd /k "cd /d \"$WIN_PROJECT_DIR\\frontend\" && npm run dev"
             ;;
     esac
 }
