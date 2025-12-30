@@ -20,16 +20,21 @@ An automated options trading system designed to run on Raspberry Pi, integrating
 Before running DotTrader, ensure you have the following installed:
 
 ### Required:
-- **Python 3.9+**: Check with `python3 --version`
+- **Python 3.9-3.12**: Check with `python3 --version` (or `python --version` on Windows)
   - macOS: Pre-installed or via Homebrew: `brew install python3`
   - Linux/Raspberry Pi: `sudo apt install python3 python3-pip python3-venv`
-  - Windows: Download from [python.org](https://www.python.org/downloads/)
+  - Windows: Download from [python.org](https://www.python.org/downloads/) (use 3.11 or 3.12, not 3.14)
 
 - **Node.js 18+ and npm**: Check with `node --version` and `npm --version`
   - **Download from: [https://nodejs.org/](https://nodejs.org/)**
   - Choose the **LTS (Long Term Support)** version
   - Installation includes npm automatically
   - Required for the web interface (frontend)
+
+- **Git Bash** (Windows only):
+  - Download from [git-scm.com](https://git-scm.com/download/win)
+  - Required to run the startup scripts on Windows
+  - Do not use PowerShell or cmd for running `./start.sh`
 
 ### Optional (for production deployment):
 - **Docker & Docker Compose**: For containerized deployment
@@ -71,17 +76,21 @@ The startup script will:
 - Logs to `logs/backend.log` and `logs/frontend.log`
 - If Node.js is missing, provides installation instructions
 
-**Windows** (Git Bash/WSL):
-- Opens backend and frontend in separate cmd windows
+**Windows** (Git Bash):
+- **Important**: Run from Git Bash, not PowerShell or cmd
+- Runs backend and frontend in background mode
+- Logs to `logs/backend.log` and `logs/frontend.log`
+- View logs with: `tail -f logs/backend.log`
 - If Node.js is missing, provides installation instructions
+- Requires Python 3.11 or 3.12 (not 3.14 pre-release)
 
 ### Stopping the Application
 
 ```bash
-# If running in background mode (Linux/Raspberry Pi SSH):
+# For all platforms (background mode):
 ./stop.sh
 
-# If running in terminal windows:
+# If running in terminal windows (macOS/Linux):
 # Close the terminal windows or press Ctrl+C in each
 ```
 
@@ -374,15 +383,23 @@ Key endpoints:
 ## Troubleshooting
 
 ### Port Already in Use
+
+**macOS/Linux:**
 ```bash
 lsof -ti:8000 | xargs kill -9  # Backend
 lsof -ti:5173 | xargs kill -9  # Frontend
+```
+
+**Windows (Git Bash):**
+```bash
+./stop.sh  # Uses taskkill and netstat to find/kill processes
 ```
 
 ### Reset Database
 ```bash
 rm dottrader.db
 python3 -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
+# On Windows, use 'python' instead of 'python3'
 ```
 
 ### Python Dependencies Issues
@@ -391,9 +408,25 @@ pip install --upgrade pip setuptools wheel
 pip install -r requirements.txt
 ```
 
+### Windows-Specific Issues
+
+**PowerShell execution policy error with npm:**
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+**Python 3.14 compatibility:**
+- Python 3.14 is a pre-release and lacks pre-built wheels for packages like pandas
+- Solution: Install Python 3.11 or 3.12 from [python.org](https://www.python.org/downloads/)
+
+**Services not starting:**
+- Check `logs/backend.log` and `logs/frontend.log` for errors
+- Ensure you're running from Git Bash, not PowerShell or cmd
+- Verify Python and Node.js are in your PATH
+
 ### Logs
-- Backend logs: Check terminal output or `logs/dottrader.log`
-- Frontend logs: Check browser console
+- Backend logs: Check terminal output or `logs/backend.log`
+- Frontend logs: Check browser console or `logs/frontend.log`
 - System logs (Raspberry Pi): `sudo journalctl -u dottrader`
 
 ## Safety & Risk Warnings
