@@ -159,6 +159,9 @@ echo ""
 echo -e "${BLUE}Starting DotTrader...${NC}"
 echo ""
 
+# Ensure logs directory exists
+mkdir -p "$PROJECT_DIR/logs"
+
 # Function to start in new terminal based on OS
 start_backend() {
     case $OS in
@@ -181,9 +184,13 @@ start_backend() {
             fi
             ;;
         windows)
-            # Convert Unix path to Windows path for cmd.exe
-            WIN_PROJECT_DIR=$(cygpath -w "$PROJECT_DIR" 2>/dev/null || echo "$PROJECT_DIR" | sed 's|^/\([a-zA-Z]\)/|\1:/|; s|/|\\|g')
-            start cmd /k "cd /d \"$WIN_PROJECT_DIR\" && venv\\Scripts\\activate && uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
+            # Run in background within Git Bash (more reliable than spawning cmd windows)
+            echo -e "${YELLOW}Starting backend in background...${NC}"
+            cd "$PROJECT_DIR"
+            source "$(get_venv_activate)"
+            uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000 > "$PROJECT_DIR/logs/backend.log" 2>&1 &
+            echo $! > "$PROJECT_DIR/.backend.pid"
+            echo -e "${GREEN}Backend PID: $(cat "$PROJECT_DIR/.backend.pid")${NC}"
             ;;
     esac
 }
@@ -208,9 +215,13 @@ start_frontend() {
             fi
             ;;
         windows)
-            # Convert Unix path to Windows path for cmd.exe
-            WIN_PROJECT_DIR=$(cygpath -w "$PROJECT_DIR" 2>/dev/null || echo "$PROJECT_DIR" | sed 's|^/\([a-zA-Z]\)/|\1:/|; s|/|\\|g')
-            start cmd /k "cd /d \"$WIN_PROJECT_DIR\\frontend\" && npm run dev"
+            # Run in background within Git Bash (more reliable than spawning cmd windows)
+            echo -e "${YELLOW}Starting frontend in background...${NC}"
+            cd "$PROJECT_DIR/frontend"
+            npm run dev > "$PROJECT_DIR/logs/frontend.log" 2>&1 &
+            echo $! > "$PROJECT_DIR/.frontend.pid"
+            echo -e "${GREEN}Frontend PID: $(cat "$PROJECT_DIR/.frontend.pid")${NC}"
+            cd "$PROJECT_DIR"
             ;;
     esac
 }
@@ -242,7 +253,26 @@ fi
 
 echo ""
 
-if [ "$OS" = "linux" ] && [ ! -t 0 ]; then
+if [ "$OS" = "windows" ]; then
+    echo -e "${YELLOW}Running in background mode (Git Bash).${NC}"
+    echo -e "${YELLOW}Logs: logs/backend.log and logs/frontend.log${NC}"
+    echo -e "${YELLOW}To view logs: tail -f logs/backend.log${NC}"
+    echo -e "${YELLOW}To stop: ./stop.sh${NC}"
+    echo ""
+    echo -e "${BLUE}Waiting for services to start...${NC}"
+    sleep 3
+    # Check if processes are still running
+    if [ -f "$PROJECT_DIR/.backend.pid" ] && kill -0 $(cat "$PROJECT_DIR/.backend.pid") 2>/dev/null; then
+        echo -e "${GREEN}Backend is running!${NC}"
+    else
+        echo -e "${RED}Backend may have failed. Check logs/backend.log${NC}"
+    fi
+    if [ -f "$PROJECT_DIR/.frontend.pid" ] && kill -0 $(cat "$PROJECT_DIR/.frontend.pid") 2>/dev/null; then
+        echo -e "${GREEN}Frontend is running!${NC}"
+    else
+        echo -e "${RED}Frontend may have failed. Check logs/frontend.log${NC}"
+    fi
+elif [ "$OS" = "linux" ] && [ ! -t 0 ]; then
     echo -e "${YELLOW}Running in background mode.${NC}"
     echo -e "${YELLOW}Logs: logs/backend.log and logs/frontend.log${NC}"
     echo -e "${YELLOW}To stop: kill \$(cat .backend.pid .frontend.pid)${NC}"
