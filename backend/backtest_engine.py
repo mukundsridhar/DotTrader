@@ -45,7 +45,6 @@ class BacktestEngine:
         options_dte: int = 365,  # Days to expiration for options (default 1 year)
         max_position_size_pct: float = 10.0,  # Maximum position size as % of balance
         scale_in_aggression: float = 25.0,  # Scale-in aggression: 5% (least) to 100% (most)
-        use_ema_filter: bool = False,  # 200-day EMA trend filter (entries only)
         stop_loss_pct: float = 0.0,  # Stop-loss percentage (0 = disabled, e.g., 20 = exit at -20%)
         take_profit_pct: float = 0.0  # Take-profit percentage (0 = disabled, e.g., 50 = exit at +50%)
     ) -> Dict[str, Any]:
@@ -234,7 +233,7 @@ class BacktestEngine:
                 raise ValueError("Failed to calculate indicators. The strategy may be incompatible with the data.")
             
             # Run simulation
-            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression, EMA filter: {use_ema_filter}...")
+            logger.info(f"Running trading simulation with {options_dte} DTE options, {max_position_size_pct}% max position size, {scale_in_aggression}% scale-in aggression...")
             results = self._simulate_trading(
                 df,
                 strategy,
@@ -243,7 +242,6 @@ class BacktestEngine:
                 options_dte,
                 max_position_size_pct,
                 scale_in_aggression,
-                use_ema_filter,
                 stop_loss_pct,
                 take_profit_pct,
                 hourly_df
@@ -293,7 +291,6 @@ class BacktestEngine:
         options_dte: int = 365,
         max_position_size_pct: float = 10.0,
         scale_in_aggression: float = 25.0,
-        use_ema_filter: bool = False,
         stop_loss_pct: float = 0.0,
         take_profit_pct: float = 0.0,
         hourly_df: Optional[pd.DataFrame] = None
@@ -332,15 +329,8 @@ class BacktestEngine:
             df['close'], window=30
         )
 
-        # Calculate 200-day EMA if filter is enabled
-        ema_200 = None
-        if use_ema_filter:
-            ema_200 = df['close'].ewm(span=200, adjust=False).mean()
-            logger.info(f"Calculated 200-day EMA for trend filter")
-
         # Debug: Count signals generated
         signal_counts = {'BUY': 0, 'SELL': 0, 'HOLD': 0}
-        filtered_buy_signals = 0  # Track how many BUY signals were filtered out by EMA
 
         for i in range(len(df)):
             # Get data up to current point
@@ -507,16 +497,6 @@ class BacktestEngine:
 
             # Process BUY signal - with scale-in logic
             if signal == 'BUY':
-                # Apply 200 EMA filter if enabled
-                if use_ema_filter and ema_200 is not None:
-                    current_ema = ema_200.iloc[i]
-                    if current_price < current_ema:
-                        # Price is below 200 EMA - skip this buy signal
-                        filtered_buy_signals += 1
-                        if filtered_buy_signals <= 3:  # Log first 3 filtered signals
-                            logger.info(f"EMA FILTER: Skipped BUY at index {i} - Price ${current_price:.2f} < 200 EMA ${current_ema:.2f}")
-                        continue  # Skip to next iteration
-
                 # Calculate maximum position value allowed
                 max_position_value = balance * (max_position_size_pct / 100.0)
 
@@ -965,8 +945,6 @@ class BacktestEngine:
         
         # Debug logging
         logger.info(f"Signal generation summary: BUY={signal_counts['BUY']}, SELL={signal_counts['SELL']}, HOLD={signal_counts['HOLD']}")
-        if use_ema_filter:
-            logger.info(f"EMA Filter: Filtered out {filtered_buy_signals} BUY signals (price below 200 EMA)")
         logger.info(f"Trades executed: {len(trades)}")
 
         # Log skipped buys

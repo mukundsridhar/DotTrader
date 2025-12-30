@@ -170,7 +170,7 @@ function Settings() {
         {/* Risk Management */}
         <div className="bg-white shadow rounded-lg p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-4">Risk Management</h2>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -219,6 +219,74 @@ function Settings() {
                 onChange={(e) => handleChange('COOLDOWN_PERIOD_MINUTES', e.target.value)}
                 className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* Advanced Trading Options */}
+        <div className="bg-white shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-900 mb-4">Advanced Trading Options</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Configure advanced features like scale-in, stop-loss, and take-profit strategies.
+          </p>
+
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Scale-In Aggression: {getValue('SCALE_IN_AGGRESSION') || '25'}%
+              </label>
+              <input
+                type="range"
+                min="5"
+                max="100"
+                step="5"
+                value={getValue('SCALE_IN_AGGRESSION') || '25'}
+                onChange={(e) => handleChange('SCALE_IN_AGGRESSION', e.target.value)}
+                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+              />
+              <p className="mt-2 text-sm text-gray-500">
+                Controls how much of the max position size to buy per entry. Higher values = larger initial positions and faster scaling.
+                Lower values = more gradual position building with multiple smaller entries.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Stop-Loss (%)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                value={getValue('STOP_LOSS_PCT') || '0'}
+                onChange={(e) => handleChange('STOP_LOSS_PCT', e.target.value)}
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                placeholder="0 = disabled"
+              />
+              <p className="mt-2 text-sm text-gray-500">
+                Automatically close position when loss reaches this percentage. Set to 0 to disable stop-loss protection.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Take-Profit (%)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="500"
+                value={getValue('TAKE_PROFIT_PCT') || '0'}
+                onChange={(e) => handleChange('TAKE_PROFIT_PCT', e.target.value)}
+                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                placeholder="0 = disabled"
+              />
+              <p className="mt-2 text-sm text-gray-500">
+                Automatically close position when profit reaches this percentage. Set to 0 to rely on VMC sell signals only.
+                <strong>Note:</strong> When enabled, VMC sell signals are ignored.
+              </p>
             </div>
           </div>
         </div>

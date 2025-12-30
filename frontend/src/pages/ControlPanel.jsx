@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { tradingAPI, strategyAPI } from '../services/api'
+import { tradingAPI, strategyAPI, configAPI } from '../services/api'
 
 function ControlPanel() {
   const [symbols, setSymbols] = useState('AAPL,MSFT,GOOGL')
   // Always use VuManChu Cipher B strategy
   const selectedStrategy = 'VuManChuCipher_B'
+
+  // Fetch current config
+  const { data: configData } = useQuery({
+    queryKey: ['env-vars'],
+    queryFn: () => configAPI.getEnvVars().then(res => res.data),
+  })
 
   const startTradingMutation = useMutation({
     mutationFn: (data) => tradingAPI.startTrading(data),
@@ -100,50 +106,94 @@ function ControlPanel() {
         </div>
       </div>
 
-      {/* Risk Management */}
+      {/* Current Settings */}
       <div className="bg-white shadow rounded-lg p-6 mb-6">
-        <h2 className="text-xl font-semibold text-gray-900 mb-4">Risk Management</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Max Open Positions
-            </label>
-            <input
-              type="number"
-              defaultValue="5"
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-            />
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-semibold text-gray-900">Current Trading Settings</h2>
+          <a
+            href="/settings"
+            className="text-sm text-indigo-600 hover:text-indigo-800"
+          >
+            Edit Settings →
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Risk Management Settings */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Risk Management</h3>
+            <div>
+              <div className="text-xs text-gray-500">Max Open Positions</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.MAX_POSITIONS || '5'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Max Position Size</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.MAX_POSITION_SIZE_PERCENT || '10'}%
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Cooldown Period</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.COOLDOWN_PERIOD_MINUTES || '60'} min
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Max Position Size (%)
-            </label>
-            <input
-              type="number"
-              defaultValue="10"
-              step="0.1"
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-            />
+
+          {/* Advanced Trading Features */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Advanced Features</h3>
+            <div>
+              <div className="text-xs text-gray-500">Scale-In Aggression</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.SCALE_IN_AGGRESSION || '25'}%
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Stop-Loss</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.STOP_LOSS_PCT === '0' || !configData?.variables?.STOP_LOSS_PCT
+                  ? <span className="text-gray-400">Disabled</span>
+                  : `${configData.variables.STOP_LOSS_PCT}%`
+                }
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Take-Profit</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.TAKE_PROFIT_PCT === '0' || !configData?.variables?.TAKE_PROFIT_PCT
+                  ? <span className="text-gray-400">Disabled</span>
+                  : `${configData.variables.TAKE_PROFIT_PCT}%`
+                }
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Min Account Balance ($)
-            </label>
-            <input
-              type="number"
-              defaultValue="1000"
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Cooldown Period (minutes)
-            </label>
-            <input
-              type="number"
-              defaultValue="60"
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-            />
+
+          {/* Trading Mode */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Mode & Options</h3>
+            <div>
+              <div className="text-xs text-gray-500">Trading Mode</div>
+              <div className="text-lg font-medium">
+                <span className={configData?.variables?.TRADING_MODE === 'live' ? 'text-red-600' : 'text-green-600'}>
+                  {configData?.variables?.TRADING_MODE === 'live' ? '🔴 LIVE' : '📄 PAPER'}
+                </span>
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Check Interval</div>
+              <div className="text-lg font-medium text-gray-900">
+                {configData?.variables?.CHECK_INTERVAL_SECONDS || '300'}s
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Options Expiry</div>
+              <div className="text-lg font-medium text-gray-900">
+                ~{Math.round((configData?.variables?.OPTIONS_EXPIRY_DAYS || 365) / 30)} months
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -27,7 +27,6 @@ function Backtesting() {
     options_dte: 365,  // Days to expiration for options (default 1 year)
     position_size_pct: 10,  // Max percentage of balance to use per position (default 10%)
     scale_in_aggression: 25,  // Scale-in aggression (5-100%, default 25%)
-    use_ema_filter: false,  // 200-day EMA trend filter (default off)
     stop_loss_pct: 0,  // Stop-loss percentage (0 = disabled)
     take_profit_pct: 0  // Take-profit percentage (0 = disabled)
   })
@@ -271,24 +270,6 @@ function Backtesting() {
                   <p className="mt-1 text-xs text-gray-500">
                     Controls how aggressively to scale into positions. 100% = enter full position on first buy signal.
                   </p>
-                </div>
-
-                <div className="flex items-start pt-2">
-                  <input
-                    type="checkbox"
-                    name="use_ema_filter"
-                    checked={formData.use_ema_filter}
-                    onChange={(e) => setFormData(prev => ({ ...prev, use_ema_filter: e.target.checked }))}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded cursor-pointer mt-1"
-                  />
-                  <div className="ml-2">
-                    <label className="block text-sm font-medium text-gray-700">
-                      200-Day EMA Trend Filter
-                    </label>
-                    <p className="mt-1 text-xs text-gray-500">
-                      Only enter positions when price is above the 200-day EMA. Prevents buying into downtrends.
-                    </p>
-                  </div>
                 </div>
 
                 <div>
