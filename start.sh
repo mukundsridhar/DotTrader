@@ -103,6 +103,8 @@ fi
 if [ ! -f "$PROJECT_DIR/dottrader.db" ]; then
     echo -e "${YELLOW}Database not found. Initializing...${NC}"
     source "$(get_venv_activate)"
+    # Ensure dependencies are installed (in case venv exists but packages weren't installed)
+    pip install -q -r "$PROJECT_DIR/requirements.txt" 2>/dev/null || pip install -r "$PROJECT_DIR/requirements.txt"
     $PYTHON_CMD -c "import asyncio; from backend.database import init_db; asyncio.run(init_db())"
     echo -e "${GREEN}Database initialized with VuManChu Cipher B strategy${NC}"
 fi
