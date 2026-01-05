@@ -1,21 +1,41 @@
 import { useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { tradingAPI, strategyAPI, configAPI } from '../services/api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { tradingAPI, statusAPI, symbolConfigAPI, paperAccountAPI } from '../services/api'
 
 function ControlPanel() {
+  const queryClient = useQueryClient()
   const [symbols, setSymbols] = useState('AAPL,MSFT,GOOGL')
+  const [showBalanceEdit, setShowBalanceEdit] = useState(false)
+  const [newBalance, setNewBalance] = useState('')
   // Always use VuManChu Cipher B strategy
   const selectedStrategy = 'VuManChuCipher_B'
 
-  // Fetch current config
-  const { data: configData } = useQuery({
-    queryKey: ['env-vars'],
-    queryFn: () => configAPI.getEnvVars().then(res => res.data),
+  // Fetch system status (includes trading engine state)
+  const { data: statusData } = useQuery({
+    queryKey: ['status'],
+    queryFn: () => statusAPI.getStatus().then(res => res.data),
+    refetchInterval: 5000, // Poll every 5 seconds for live status
+  })
+
+  // Fetch symbol configurations
+  const { data: symbolConfigs } = useQuery({
+    queryKey: ['symbol-configs'],
+    queryFn: () => symbolConfigAPI.getAllConfigs().then(res => res.data),
+  })
+
+  // Fetch paper account (only in paper mode)
+  const { data: paperAccount } = useQuery({
+    queryKey: ['paper-account'],
+    queryFn: () => paperAccountAPI.getAccount().then(res => res.data),
+    enabled: statusData?.trading_mode === 'paper',
+    refetchInterval: 10000, // Refresh every 10 seconds
   })
 
   const startTradingMutation = useMutation({
     mutationFn: (data) => tradingAPI.startTrading(data),
     onSuccess: () => {
+      queryClient.invalidateQueries(['status'])
       alert('Trading engine started successfully!')
     },
     onError: (error) => {
@@ -26,6 +46,7 @@ function ControlPanel() {
   const stopTradingMutation = useMutation({
     mutationFn: () => tradingAPI.stopTrading(),
     onSuccess: () => {
+      queryClient.invalidateQueries(['status'])
       alert('Trading engine stopped successfully!')
     },
     onError: (error) => {
@@ -33,8 +54,35 @@ function ControlPanel() {
     },
   })
 
+  const updateBalanceMutation = useMutation({
+    mutationFn: (balance) => paperAccountAPI.updateBalance(balance),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['paper-account'])
+      setShowBalanceEdit(false)
+      setNewBalance('')
+    },
+    onError: (error) => {
+      alert(`Error updating balance: ${error.response?.data?.detail || error.message}`)
+    },
+  })
+
+  const resetAccountMutation = useMutation({
+    mutationFn: (initialBalance) => paperAccountAPI.resetAccount(initialBalance),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['paper-account'])
+      alert('Paper account has been reset!')
+    },
+    onError: (error) => {
+      alert(`Error resetting account: ${error.response?.data?.detail || error.message}`)
+    },
+  })
+
   const handleStartTrading = () => {
-    const symbolList = symbols.split(',').map(s => s.trim())
+    const symbolList = symbols.split(',').map(s => s.trim().toUpperCase()).filter(s => s)
+    if (symbolList.length === 0) {
+      alert('Please enter at least one symbol')
+      return
+    }
     startTradingMutation.mutate({
       symbols: symbolList,
       strategy_name: selectedStrategy
@@ -47,14 +95,201 @@ function ControlPanel() {
     }
   }
 
+  const handleUpdateBalance = (e) => {
+    e.preventDefault()
+    const balance = parseFloat(newBalance)
+    if (isNaN(balance) || balance < 0) {
+      alert('Please enter a valid positive number')
+      return
+    }
+    updateBalanceMutation.mutate(balance)
+  }
+
+  const handleResetAccount = () => {
+    if (window.confirm('Are you sure you want to reset your paper trading account? This will reset your balance and clear all trading statistics.')) {
+      resetAccountMutation.mutate(null)
+    }
+  }
+
+  const isEngineRunning = statusData?.trading_engine?.running || false
+  const activeSymbols = statusData?.trading_engine?.symbols || []
+  const tradingMode = statusData?.trading_mode || 'paper'
+  const activeConfigs = symbolConfigs?.filter(c => c.is_active) || []
+  const isPaperMode = tradingMode === 'paper'
+
+  // Format currency
+  const formatCurrency = (value) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)
+  }
+
   return (
     <div className="px-4 py-6 sm:px-0">
       <h1 className="text-3xl font-bold text-gray-900 mb-6">Control Panel</h1>
 
+      {/* Engine Status Banner */}
+      <div className={`rounded-lg p-4 mb-6 ${isEngineRunning ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'}`}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center">
+            <div className={`w-3 h-3 rounded-full mr-3 ${isEngineRunning ? 'bg-green-500 animate-pulse' : 'bg-gray-400'}`}></div>
+            <div>
+              <h2 className={`text-lg font-semibold ${isEngineRunning ? 'text-green-800' : 'text-gray-700'}`}>
+                Trading Engine: {isEngineRunning ? 'Running' : 'Stopped'}
+              </h2>
+              {isEngineRunning && activeSymbols.length > 0 && (
+                <p className="text-sm text-green-600">
+                  Monitoring: {activeSymbols.join(', ')}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
+            <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+              tradingMode === 'live'
+                ? 'bg-red-100 text-red-800'
+                : 'bg-blue-100 text-blue-800'
+            }`}>
+              {tradingMode === 'live' ? 'LIVE MODE' : 'PAPER MODE'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Paper Trading Account - Only show in paper mode */}
+      {isPaperMode && paperAccount && (
+        <div className="bg-white shadow rounded-lg p-6 mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">Paper Trading Account</h2>
+            <button
+              onClick={handleResetAccount}
+              disabled={resetAccountMutation.isPending}
+              className="text-sm text-red-600 hover:text-red-800 font-medium"
+            >
+              {resetAccountMutation.isPending ? 'Resetting...' : 'Reset Account'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            {/* Current Balance */}
+            <div className="bg-gradient-to-br from-indigo-50 to-indigo-100 rounded-lg p-4">
+              <div className="text-xs text-indigo-600 uppercase tracking-wide font-medium">Current Balance</div>
+              <div className="text-2xl font-bold text-indigo-700 mt-1">
+                {formatCurrency(paperAccount.current_balance)}
+              </div>
+            </div>
+
+            {/* Initial Balance */}
+            <div className="bg-gray-50 rounded-lg p-4">
+              <div className="text-xs text-gray-500 uppercase tracking-wide">Initial Balance</div>
+              <div className="text-lg font-semibold text-gray-700 mt-1">
+                {formatCurrency(paperAccount.initial_balance)}
+              </div>
+            </div>
+
+            {/* Total P&L */}
+            <div className={`rounded-lg p-4 ${paperAccount.total_pnl >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+              <div className={`text-xs uppercase tracking-wide ${paperAccount.total_pnl >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                Total P&L
+              </div>
+              <div className={`text-lg font-semibold mt-1 ${paperAccount.total_pnl >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                {paperAccount.total_pnl >= 0 ? '+' : ''}{formatCurrency(paperAccount.total_pnl)}
+              </div>
+            </div>
+
+            {/* Return % */}
+            <div className={`rounded-lg p-4 ${paperAccount.total_return_pct >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+              <div className={`text-xs uppercase tracking-wide ${paperAccount.total_return_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                Total Return
+              </div>
+              <div className={`text-lg font-semibold mt-1 ${paperAccount.total_return_pct >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                {paperAccount.total_return_pct >= 0 ? '+' : ''}{paperAccount.total_return_pct.toFixed(2)}%
+              </div>
+            </div>
+          </div>
+
+          {/* Trading Statistics */}
+          <div className="grid grid-cols-3 gap-4 mb-4 pt-4 border-t border-gray-200">
+            <div className="text-center">
+              <div className="text-2xl font-bold text-gray-900">{paperAccount.total_trades}</div>
+              <div className="text-xs text-gray-500 uppercase">Total Trades</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-green-600">{paperAccount.winning_trades}</div>
+              <div className="text-xs text-gray-500 uppercase">Winning</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-red-600">{paperAccount.losing_trades}</div>
+              <div className="text-xs text-gray-500 uppercase">Losing</div>
+            </div>
+          </div>
+
+          {/* Edit Balance Section */}
+          {showBalanceEdit ? (
+            <form onSubmit={handleUpdateBalance} className="pt-4 border-t border-gray-200">
+              <div className="flex items-center space-x-3">
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Set New Balance
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2 text-gray-500">$</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={newBalance}
+                      onChange={(e) => setNewBalance(e.target.value)}
+                      className="block w-full pl-7 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                      placeholder="100000.00"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                <div className="flex space-x-2 pt-6">
+                  <button
+                    type="submit"
+                    disabled={updateBalanceMutation.isPending}
+                    className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 text-sm"
+                  >
+                    {updateBalanceMutation.isPending ? 'Saving...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBalanceEdit(false)
+                      setNewBalance('')
+                    }}
+                    className="bg-gray-200 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-300 text-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <div className="pt-4 border-t border-gray-200">
+              <button
+                onClick={() => {
+                  setNewBalance(paperAccount.current_balance.toString())
+                  setShowBalanceEdit(true)
+                }}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                Edit Balance
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Engine Control */}
       <div className="bg-white shadow rounded-lg p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Trading Engine Control</h2>
-        
+
         <div className="space-y-4">
           <div className="bg-indigo-50 border border-indigo-200 rounded-md p-4 mb-4">
             <div className="flex">
@@ -76,28 +311,32 @@ function ControlPanel() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Symbols (comma-separated)
+              Symbols to Trade (comma-separated)
             </label>
             <input
               type="text"
               value={symbols}
               onChange={(e) => setSymbols(e.target.value)}
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+              disabled={isEngineRunning}
+              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
               placeholder="AAPL,MSFT,GOOGL"
             />
+            {isEngineRunning && (
+              <p className="mt-1 text-xs text-gray-500">Stop the engine to change symbols</p>
+            )}
           </div>
 
           <div className="flex space-x-4">
             <button
               onClick={handleStartTrading}
-              disabled={startTradingMutation.isPending}
+              disabled={startTradingMutation.isPending || isEngineRunning}
               className="flex-1 bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
             >
-              {startTradingMutation.isPending ? 'Starting...' : 'Start Trading'}
+              {startTradingMutation.isPending ? 'Starting...' : isEngineRunning ? 'Engine Running' : 'Start Trading'}
             </button>
             <button
               onClick={handleStopTrading}
-              disabled={stopTradingMutation.isPending}
+              disabled={stopTradingMutation.isPending || !isEngineRunning}
               className="flex-1 bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
             >
               {stopTradingMutation.isPending ? 'Stopping...' : 'Stop Trading'}
@@ -106,93 +345,110 @@ function ControlPanel() {
         </div>
       </div>
 
-      {/* Current Settings */}
+      {/* Active Trading Configurations */}
       <div className="bg-white shadow rounded-lg p-6 mb-6">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold text-gray-900">Current Trading Settings</h2>
-          <a
-            href="/settings"
-            className="text-sm text-indigo-600 hover:text-indigo-800"
+          <h2 className="text-xl font-semibold text-gray-900">Active Trading Configurations</h2>
+          <Link
+            to="/symbols"
+            className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
           >
-            Edit Settings →
-          </a>
+            Manage Configurations →
+          </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Risk Management Settings */}
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Risk Management</h3>
-            <div>
-              <div className="text-xs text-gray-500">Max Open Positions</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.MAX_POSITIONS || '5'}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-500">Max Position Size</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.MAX_POSITION_SIZE_PERCENT || '10'}%
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-500">Cooldown Period</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.COOLDOWN_PERIOD_MINUTES || '60'} min
-              </div>
+        {activeConfigs.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead>
+                <tr>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Symbol</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Take Profit</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Stop Loss</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Max Position</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Scale-In</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {activeConfigs.map((config) => (
+                  <tr key={config.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 text-sm font-medium text-gray-900">{config.symbol}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">
+                      {config.take_profit_pct === 0 ? <span className="text-gray-400">-</span> : `${config.take_profit_pct}%`}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-600">
+                      {config.stop_loss_pct === 0 ? <span className="text-gray-400">-</span> : `${config.stop_loss_pct}%`}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{config.max_position_size_pct}%</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{config.scale_in_aggression}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-center py-8 bg-gray-50 rounded-lg">
+            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <h3 className="mt-2 text-sm font-medium text-gray-900">No Custom Configurations</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              All symbols are using global default settings.
+            </p>
+            <div className="mt-4">
+              <Link
+                to="/symbols"
+                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
+              >
+                Add Symbol Configuration
+              </Link>
             </div>
           </div>
+        )}
 
-          {/* Advanced Trading Features */}
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Advanced Features</h3>
-            <div>
-              <div className="text-xs text-gray-500">Scale-In Aggression</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.SCALE_IN_AGGRESSION || '25'}%
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-500">Stop-Loss</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.STOP_LOSS_PCT === '0' || !configData?.variables?.STOP_LOSS_PCT
-                  ? <span className="text-gray-400">Disabled</span>
-                  : `${configData.variables.STOP_LOSS_PCT}%`
-                }
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-500">Take-Profit</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.TAKE_PROFIT_PCT === '0' || !configData?.variables?.TAKE_PROFIT_PCT
-                  ? <span className="text-gray-400">Disabled</span>
-                  : `${configData.variables.TAKE_PROFIT_PCT}%`
-                }
-              </div>
+        <div className="mt-4 pt-4 border-t border-gray-200">
+          <p className="text-xs text-gray-500">
+            Symbols without custom configurations will use global defaults from{' '}
+            <Link to="/symbols" className="text-indigo-600 hover:text-indigo-800">Trading Config</Link>.
+          </p>
+        </div>
+      </div>
+
+      {/* Quick Settings Reference */}
+      <div className="bg-white shadow rounded-lg p-6 mb-6">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-semibold text-gray-900">Quick Settings</h2>
+          <Link
+            to="/settings"
+            className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+          >
+            All Settings →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="bg-gray-50 rounded-lg p-4">
+            <div className="text-xs text-gray-500 uppercase tracking-wide">Trading Mode</div>
+            <div className={`text-lg font-semibold mt-1 ${tradingMode === 'live' ? 'text-red-600' : 'text-green-600'}`}>
+              {tradingMode === 'live' ? 'LIVE' : 'PAPER'}
             </div>
           </div>
-
-          {/* Trading Mode */}
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Mode & Options</h3>
-            <div>
-              <div className="text-xs text-gray-500">Trading Mode</div>
-              <div className="text-lg font-medium">
-                <span className={configData?.variables?.TRADING_MODE === 'live' ? 'text-red-600' : 'text-green-600'}>
-                  {configData?.variables?.TRADING_MODE === 'live' ? '🔴 LIVE' : '📄 PAPER'}
-                </span>
-              </div>
+          <div className="bg-gray-50 rounded-lg p-4">
+            <div className="text-xs text-gray-500 uppercase tracking-wide">Check Interval</div>
+            <div className="text-lg font-semibold mt-1 text-gray-900">
+              {Math.round((statusData?.check_interval_seconds || 300) / 60)} min
             </div>
-            <div>
-              <div className="text-xs text-gray-500">Check Interval</div>
-              <div className="text-lg font-medium text-gray-900">
-                {configData?.variables?.CHECK_INTERVAL_SECONDS || '300'}s
-              </div>
+          </div>
+          <div className="bg-gray-50 rounded-lg p-4">
+            <div className="text-xs text-gray-500 uppercase tracking-wide">Custom Configs</div>
+            <div className="text-lg font-semibold mt-1 text-indigo-600">
+              {statusData?.active_symbol_configs || 0}
             </div>
-            <div>
-              <div className="text-xs text-gray-500">Options Expiry</div>
-              <div className="text-lg font-medium text-gray-900">
-                ~{Math.round((configData?.variables?.OPTIONS_EXPIRY_DAYS || 365) / 30)} months
-              </div>
+          </div>
+          <div className="bg-gray-50 rounded-lg p-4">
+            <div className="text-xs text-gray-500 uppercase tracking-wide">Environment</div>
+            <div className="text-lg font-semibold mt-1 text-gray-900 capitalize">
+              {statusData?.environment || 'development'}
             </div>
           </div>
         </div>
@@ -227,4 +483,3 @@ function ControlPanel() {
 }
 
 export default ControlPanel
-

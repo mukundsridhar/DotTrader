@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Trading Mode
     trading_mode: str = Field(default="paper", alias="TRADING_MODE")  # paper or live
     check_interval_seconds: int = Field(default=300, alias="CHECK_INTERVAL_SECONDS")
+    default_timeframe: str = Field(default="1h", alias="DEFAULT_TIMEFRAME")  # 1m, 5m, 15m, 1h, 4h, 1d
+
+    # Paper Trading
+    paper_trading_initial_balance: float = Field(default=100000.0, alias="PAPER_TRADING_INITIAL_BALANCE")
     
     # Webull Credentials
     webull_username: str = Field(default="", alias="WEBULL_USERNAME")

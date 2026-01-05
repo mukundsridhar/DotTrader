@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, and_
 
-from backend.models import Trade, Position, Signal, StrategyConfig
+from backend.models import Trade, Position, Signal, StrategyConfig, SymbolConfig
 from backend.signal_engine import SignalEngine
 from backend.options_selector import OptionsSelector
 from backend.webull_client import WebullClient
@@ -145,11 +145,15 @@ class TradingEngine:
             logger.debug(f"Symbol {symbol} is in cooldown period")
             return
 
+        # Get symbol-specific configuration
+        symbol_config = await self._get_symbol_config(symbol)
+        params = self._get_trading_params(symbol_config)
+
         # Generate signal
         signal = await self.signal_engine.generate_signal(
             symbol,
             strategy_name,
-            timeframe="1h"
+            timeframe=params['timeframe']
         )
 
         if not signal or signal == 'HOLD':
@@ -170,14 +174,14 @@ class TradingEngine:
 
         # Execute trade based on signal
         if signal == 'BUY':
-            await self._execute_buy(symbol, strategy_name, recent_signals[0].indicator_values if recent_signals else {})
+            await self._execute_buy(symbol, strategy_name, recent_signals[0].indicator_values if recent_signals else {}, params)
         elif signal == 'SELL':
             # Only process SELL signals if take_profit is disabled
             # When take_profit is enabled, we ignore VMC sell signals
-            if self.take_profit_pct == 0:
+            if params['take_profit_pct'] == 0:
                 await self._execute_sell(symbol, strategy_name, signal_triggered=False)
 
-    async def _execute_buy(self, symbol: str, strategy_name: str, indicator_values: Dict[str, Any]):
+    async def _execute_buy(self, symbol: str, strategy_name: str, indicator_values: Dict[str, Any], params: Dict[str, float]):
         """
         Execute buy trade for a symbol with scale-in support.
 
@@ -185,6 +189,7 @@ class TradingEngine:
             symbol: Stock symbol
             strategy_name: Strategy name
             indicator_values: Current indicator values (for entry_wt2)
+            params: Trading parameters (scale_in_aggression, stop_loss_pct, take_profit_pct, max_position_size_pct)
         """
         try:
             # Check if we already have a position for this symbol
@@ -212,8 +217,8 @@ class TradingEngine:
                 logger.warning(f"Account balance (${account_balance:.2f}) below minimum (${settings.min_account_balance:.2f})")
                 return
 
-            # Calculate maximum position value allowed
-            max_position_value = account_balance * (self.max_position_size_pct / 100.0)
+            # Calculate maximum position value allowed (use symbol-specific max_position_size_pct)
+            max_position_value = account_balance * (params['max_position_size_pct'] / 100.0)
 
             # If position exists, check capacity for scale-in
             if existing_position:
@@ -229,14 +234,14 @@ class TradingEngine:
                     logger.info(f"Position for {symbol} is already at maximum capacity. Skipping buy.")
                     return
 
-                # Calculate this buy size based on scale-in aggression
-                buy_size_pct = self.scale_in_aggression / 100.0
+                # Calculate this buy size based on symbol-specific scale-in aggression
+                buy_size_pct = params['scale_in_aggression'] / 100.0
                 this_buy_value = max_position_value * buy_size_pct
 
                 # Don't exceed remaining capacity
                 this_buy_value = min(this_buy_value, remaining_capacity)
 
-                logger.info(f"Scaling into {symbol}: ${this_buy_value:.2f} (of ${remaining_capacity:.2f} remaining)")
+                logger.info(f"Scaling into {symbol}: ${this_buy_value:.2f} (of ${remaining_capacity:.2f} remaining) [Aggression: {params['scale_in_aggression']}%]")
 
             else:
                 # New position - check position limits
@@ -245,11 +250,11 @@ class TradingEngine:
                     logger.warning(f"Maximum positions ({self.max_positions}) reached. Skipping buy for {symbol}")
                     return
 
-                # Calculate initial buy size based on scale-in aggression
-                buy_size_pct = self.scale_in_aggression / 100.0
+                # Calculate initial buy size based on symbol-specific scale-in aggression
+                buy_size_pct = params['scale_in_aggression'] / 100.0
                 this_buy_value = max_position_value * buy_size_pct
 
-                logger.info(f"Opening new position for {symbol}: ${this_buy_value:.2f} ({buy_size_pct*100:.0f}% of max ${max_position_value:.2f})")
+                logger.info(f"Opening new position for {symbol}: ${this_buy_value:.2f} ({buy_size_pct*100:.0f}% of max ${max_position_value:.2f}) [Aggression: {params['scale_in_aggression']}%]")
 
             # Select options contract
             contract = await self.options_selector.select_contract(
@@ -491,6 +496,49 @@ class TradingEngine:
 
         return datetime.now() >= cooldown_end
 
+    async def _get_symbol_config(self, symbol: str) -> Optional[SymbolConfig]:
+        """
+        Get symbol-specific configuration from database.
+
+        Args:
+            symbol: Stock symbol
+
+        Returns:
+            SymbolConfig or None if no custom config exists
+        """
+        result = await self.db_session.execute(
+            select(SymbolConfig).where(SymbolConfig.symbol == symbol.upper())
+        )
+        return result.scalar_one_or_none()
+
+    def _get_trading_params(self, symbol_config: Optional[SymbolConfig]) -> Dict[str, float]:
+        """
+        Get trading parameters for a symbol, using symbol-specific config or global defaults.
+
+        Args:
+            symbol_config: Symbol-specific configuration (or None for global)
+
+        Returns:
+            Dictionary with trading parameters
+        """
+        if symbol_config and symbol_config.is_active:
+            return {
+                'timeframe': symbol_config.timeframe,
+                'scale_in_aggression': symbol_config.scale_in_aggression,
+                'stop_loss_pct': symbol_config.stop_loss_pct,
+                'take_profit_pct': symbol_config.take_profit_pct,
+                'max_position_size_pct': symbol_config.max_position_size_pct
+            }
+        else:
+            # Fall back to global settings
+            return {
+                'timeframe': settings.default_timeframe,
+                'scale_in_aggression': self.scale_in_aggression,
+                'stop_loss_pct': self.stop_loss_pct,
+                'take_profit_pct': self.take_profit_pct,
+                'max_position_size_pct': self.max_position_size_pct
+            }
+
     async def _get_open_positions(self) -> List[Position]:
         """Get all open positions."""
         result = await self.db_session.execute(
@@ -566,11 +614,16 @@ class TradingEngine:
     async def _update_positions(self):
         """
         Update current prices for all open positions and check for stop-loss/take-profit triggers.
+        Uses per-symbol configurations with fallback to global settings.
         """
         positions = await self._get_open_positions()
 
         for position in positions:
             try:
+                # Get symbol-specific configuration
+                symbol_config = await self._get_symbol_config(position.symbol)
+                params = self._get_trading_params(symbol_config)
+
                 # Get current market data
                 df = await self.signal_engine.get_market_data(
                     position.symbol,
@@ -597,15 +650,15 @@ class TradingEngine:
 
                     position.unrealized_pnl = unrealized_pnl
 
-                    # Check stop-loss trigger
-                    if self.stop_loss_pct > 0 and pnl_pct <= -self.stop_loss_pct:
-                        logger.warning(f"STOP-LOSS TRIGGERED for {position.symbol}: {pnl_pct:.1f}% <= -{self.stop_loss_pct:.0f}%")
+                    # Check stop-loss trigger (use symbol-specific setting)
+                    if params['stop_loss_pct'] > 0 and pnl_pct <= -params['stop_loss_pct']:
+                        logger.warning(f"STOP-LOSS TRIGGERED for {position.symbol}: {pnl_pct:.1f}% <= -{params['stop_loss_pct']:.0f}%")
                         await self._execute_sell(position.symbol, position.strategy_name, signal_triggered=True, triggered_by="STOP_LOSS")
                         continue  # Position was sold, skip further checks
 
-                    # Check take-profit trigger
-                    if self.take_profit_pct > 0 and pnl_pct >= self.take_profit_pct:
-                        logger.info(f"TAKE-PROFIT TRIGGERED for {position.symbol}: {pnl_pct:.1f}% >= +{self.take_profit_pct:.0f}%")
+                    # Check take-profit trigger (use symbol-specific setting)
+                    if params['take_profit_pct'] > 0 and pnl_pct >= params['take_profit_pct']:
+                        logger.info(f"TAKE-PROFIT TRIGGERED for {position.symbol}: {pnl_pct:.1f}% >= +{params['take_profit_pct']:.0f}%")
                         await self._execute_sell(position.symbol, position.strategy_name, signal_triggered=True, triggered_by="TAKE_PROFIT")
                         continue  # Position was sold, skip further checks
 

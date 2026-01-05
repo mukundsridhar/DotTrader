@@ -9,6 +9,7 @@ import asyncio
 from typing import Dict, List, Optional, Any
 from datetime import datetime, timedelta
 import json
+import yfinance as yf
 
 from backend.utils.logger import get_logger
 from backend.config import settings
@@ -140,35 +141,35 @@ class WebullClient:
     async def get_options_chain(self, symbol: str) -> List[Dict[str, Any]]:
         """
         Get options chain for a symbol.
-        
+
         Args:
             symbol: Stock symbol
-            
+
         Returns:
             List[Dict]: Options chain data
         """
         if self.paper_trading:
-            # Return mock data for paper trading
-            return self._generate_mock_options_chain(symbol)
-        
+            # Use real options data from yfinance for paper trading
+            return await self._fetch_real_options_chain(symbol)
+
         if not self.authenticated:
             logger.error("Not authenticated with Webull")
             return []
-        
+
         try:
             # Get stock ID
             ticker = self.wb.get_ticker(symbol)
             if not ticker:
                 logger.error(f"Could not find ticker for {symbol}")
                 return []
-            
+
             stock_id = ticker.get('tickerId')
-            
+
             # Get options chain
             options = self.wb.get_options(stock=stock_id)
             logger.info(f"Retrieved options chain for {symbol}")
             return options
-            
+
         except Exception as e:
             logger.error(f"Error fetching options chain for {symbol}: {e}")
             return []
@@ -324,41 +325,108 @@ class WebullClient:
         logger.info(f"Paper balance: ${self.paper_balance:.2f}")
         return order_id
     
-    def _generate_mock_options_chain(self, symbol: str) -> List[Dict[str, Any]]:
+    async def _fetch_real_options_chain(self, symbol: str) -> List[Dict[str, Any]]:
         """
-        Generate mock options chain for paper trading.
-        
+        Fetch real options chain using yfinance for paper trading.
+
         Args:
             symbol: Stock symbol
-            
+
         Returns:
-            List[Dict]: Mock options chain
+            List[Dict]: Real options chain data from yfinance
         """
-        # This is a simplified mock - in real usage, you'd want more realistic data
-        base_price = 150  # Mock stock price
-        options = []
-        
-        # Generate options for various expirations
-        for months in [1, 3, 6, 9, 12]:
-            expiry = datetime.now() + timedelta(days=30 * months)
-            
-            # Generate strikes around the base price
-            for strike_offset in [-20, -10, 0, 10, 20]:
-                strike = base_price + strike_offset
-                
-                for option_type in ['CALL', 'PUT']:
-                    option = {
-                        'underlying_symbol': symbol,
-                        'strike': strike,
-                        'expiration_date': expiry.strftime('%Y-%m-%d'),
-                        'option_type': option_type,
-                        'bid': strike * 0.05,
-                        'ask': strike * 0.06,
-                        'open_interest': 1000,
-                        'volume': 100,
-                        'option_id': f"{symbol}_{expiry.strftime('%y%m%d')}_{option_type[0]}{strike}"
-                    }
-                    options.append(option)
-        
-        return options
+        try:
+            logger.info(f"Fetching real options chain for {symbol} from yfinance...")
+
+            # Run yfinance in thread pool (it's blocking)
+            loop = asyncio.get_event_loop()
+
+            def fetch_options_data():
+                """Synchronous function to fetch options data from yfinance."""
+                import pandas as pd
+
+                # Helper functions to safely convert values, handling NaN
+                def safe_float(val, default=0.0):
+                    if pd.isna(val):
+                        return default
+                    try:
+                        return float(val)
+                    except (ValueError, TypeError):
+                        return default
+
+                def safe_int(val, default=0):
+                    if pd.isna(val):
+                        return default
+                    try:
+                        return int(val)
+                    except (ValueError, TypeError):
+                        return default
+
+                ticker = yf.Ticker(symbol)
+
+                # Get available expiration dates
+                expiration_dates = ticker.options
+                if not expiration_dates:
+                    logger.warning(f"No options available for {symbol}")
+                    return []
+
+                options_list = []
+
+                # Fetch options for each expiration date
+                for expiry_date in expiration_dates:
+                    try:
+                        # Get options chain for this expiration
+                        opt_chain = ticker.option_chain(expiry_date)
+
+                        # Process calls
+                        if opt_chain.calls is not None and not opt_chain.calls.empty:
+                            for _, row in opt_chain.calls.iterrows():
+                                option = {
+                                    'underlying_symbol': symbol,
+                                    'strike': safe_float(row['strike']),
+                                    'expiration_date': expiry_date,
+                                    'option_type': 'CALL',
+                                    'bid': safe_float(row.get('bid', 0)),
+                                    'ask': safe_float(row.get('ask', 0)),
+                                    'last_price': safe_float(row.get('lastPrice', 0)),
+                                    'volume': safe_int(row.get('volume', 0)),
+                                    'open_interest': safe_int(row.get('openInterest', 0)),
+                                    'implied_volatility': safe_float(row.get('impliedVolatility', 0)),
+                                    'option_id': f"{symbol}_{expiry_date.replace('-', '')}_C{int(safe_float(row['strike']))}"
+                                }
+                                options_list.append(option)
+
+                        # Process puts
+                        if opt_chain.puts is not None and not opt_chain.puts.empty:
+                            for _, row in opt_chain.puts.iterrows():
+                                option = {
+                                    'underlying_symbol': symbol,
+                                    'strike': safe_float(row['strike']),
+                                    'expiration_date': expiry_date,
+                                    'option_type': 'PUT',
+                                    'bid': safe_float(row.get('bid', 0)),
+                                    'ask': safe_float(row.get('ask', 0)),
+                                    'last_price': safe_float(row.get('lastPrice', 0)),
+                                    'volume': safe_int(row.get('volume', 0)),
+                                    'open_interest': safe_int(row.get('openInterest', 0)),
+                                    'implied_volatility': safe_float(row.get('impliedVolatility', 0)),
+                                    'option_id': f"{symbol}_{expiry_date.replace('-', '')}_P{int(safe_float(row['strike']))}"
+                                }
+                                options_list.append(option)
+
+                    except Exception as e:
+                        logger.warning(f"Error fetching options for {symbol} expiry {expiry_date}: {e}")
+                        continue
+
+                return options_list
+
+            # Execute in thread pool
+            options = await loop.run_in_executor(None, fetch_options_data)
+
+            logger.info(f"Fetched {len(options)} real options contracts for {symbol}")
+            return options
+
+        except Exception as e:
+            logger.error(f"Error fetching real options chain for {symbol}: {e}")
+            return []
 

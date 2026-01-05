@@ -50,5 +50,20 @@ export const configAPI = {
   reloadConfig: () => api.post('/config/reload'),
 }
 
+export const symbolConfigAPI = {
+  getAllConfigs: () => api.get('/symbol-config'),
+  getConfig: (symbol) => api.get(`/symbol-config/${symbol}`),
+  createConfig: (data) => api.post('/symbol-config', data),
+  updateConfig: (symbol, data) => api.put(`/symbol-config/${symbol}`, data),
+  deleteConfig: (symbol) => api.delete(`/symbol-config/${symbol}`),
+}
+
+export const paperAccountAPI = {
+  getAccount: () => api.get('/paper-account'),
+  updateBalance: (balance) => api.put('/paper-account/balance', { balance }),
+  adjustBalance: (amount, reason) => api.post('/paper-account/adjust', { amount, reason }),
+  resetAccount: (initialBalance) => api.post('/paper-account/reset', { initial_balance: initialBalance }),
+}
+
 export default api
 

@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, NavLink } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import ControlPanel from './pages/ControlPanel'
+import SymbolConfigurations from './pages/SymbolConfigurations'
 import Backtesting from './pages/Backtesting'
 import Analytics from './pages/Analytics'
 import Settings from './pages/Settings'
@@ -31,6 +32,9 @@ function App() {
                   <NavLink to="/control" className={getLinkClass}>
                     Control Panel
                   </NavLink>
+                  <NavLink to="/symbols" className={getLinkClass}>
+                    Trading Config
+                  </NavLink>
                   <NavLink to="/backtest" className={getLinkClass}>
                     Backtesting
                   </NavLink>
@@ -51,6 +55,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/control" element={<ControlPanel />} />
+            <Route path="/symbols" element={<SymbolConfigurations />} />
             <Route path="/backtest" element={<Backtesting />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/settings" element={<Settings />} />
