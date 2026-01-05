@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, Field
 from typing import List, Optional
+import yfinance as yf
 
 from backend.database import get_db
 from backend.models.symbol_config import SymbolConfig
@@ -241,3 +242,63 @@ async def delete_symbol_config(symbol: str, db: AsyncSession = Depends(get_db)):
         "success": True,
         "message": f"Configuration for {symbol} deleted. Will use global settings."
     }
+
+
+@router.get("/validate/{symbol}")
+async def validate_symbol(symbol: str):
+    """
+    Validate if a symbol is a valid stock ticker.
+
+    Uses yfinance to check if the symbol exists and has valid data.
+    Returns validation result with company name if valid.
+    """
+    try:
+        symbol = symbol.upper().strip()
+
+        # Basic format check - allow letters, dots, dashes (e.g., BRK.B, BF-A)
+        # Length up to 10 to support longer symbols
+        if not symbol or len(symbol) > 10:
+            return {
+                "valid": False,
+                "symbol": symbol,
+                "error": "Symbol too long (max 10 characters)"
+            }
+
+        # Allow alphanumeric plus dots, dashes, and underscores
+        if not all(c.isalnum() or c in '.-_' for c in symbol):
+            return {
+                "valid": False,
+                "symbol": symbol,
+                "error": "Invalid characters in symbol (allowed: letters, numbers, . - _)"
+            }
+
+        # Check with yfinance
+        ticker = yf.Ticker(symbol)
+        info = ticker.info
+
+        # Check if we got valid data
+        # yfinance returns a dict with 'symbol' key if valid
+        if not info or 'symbol' not in info or info.get('regularMarketPrice') is None:
+            return {
+                "valid": False,
+                "symbol": symbol,
+                "error": "Symbol not found or no market data available"
+            }
+
+        # Extract company name if available
+        company_name = info.get('longName') or info.get('shortName') or symbol
+
+        return {
+            "valid": True,
+            "symbol": symbol,
+            "name": company_name,
+            "type": info.get('quoteType', 'EQUITY')
+        }
+
+    except Exception as e:
+        # If yfinance fails, symbol is likely invalid
+        return {
+            "valid": False,
+            "symbol": symbol,
+            "error": f"Validation failed: {str(e)}"
+        }

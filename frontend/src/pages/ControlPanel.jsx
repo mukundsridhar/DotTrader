@@ -5,7 +5,10 @@ import { tradingAPI, statusAPI, symbolConfigAPI, paperAccountAPI } from '../serv
 
 function ControlPanel() {
   const queryClient = useQueryClient()
-  const [symbols, setSymbols] = useState('AAPL,MSFT,GOOGL')
+  const [symbolsList, setSymbolsList] = useState(['AAPL', 'MSFT', 'GOOGL'])
+  const [symbolInput, setSymbolInput] = useState('')
+  const [validationError, setValidationError] = useState('')
+  const [isValidating, setIsValidating] = useState(false)
   const [showBalanceEdit, setShowBalanceEdit] = useState(false)
   const [newBalance, setNewBalance] = useState('')
   // Always use VuManChu Cipher B strategy
@@ -77,14 +80,70 @@ function ControlPanel() {
     },
   })
 
+  const handleAddSymbol = async () => {
+    const trimmed = symbolInput.trim().toUpperCase()
+
+    // Basic client-side checks
+    if (!trimmed) {
+      setValidationError('Symbol cannot be empty')
+      return
+    }
+
+    if (symbolsList.includes(trimmed)) {
+      setValidationError('Symbol already added')
+      return
+    }
+
+    // Allow letters, numbers, dots, dashes, underscores (e.g., BRK.B, BF-A)
+    if (!/^[A-Z0-9.\-_]{1,10}$/.test(trimmed)) {
+      setValidationError('Invalid format (max 10 chars: letters, numbers, . - _ allowed)')
+      return
+    }
+
+    // Validate with API
+    setIsValidating(true)
+    setValidationError('')
+
+    try {
+      const response = await symbolConfigAPI.validateSymbol(trimmed)
+      const result = response.data
+
+      if (!result.valid) {
+        setValidationError(result.error || 'Invalid stock symbol')
+        setIsValidating(false)
+        return
+      }
+
+      // Symbol is valid, add it to the list
+      setSymbolsList([...symbolsList, trimmed])
+      setSymbolInput('')
+      setValidationError('')
+      setIsValidating(false)
+
+    } catch (error) {
+      setValidationError('Failed to validate symbol. Please try again.')
+      setIsValidating(false)
+    }
+  }
+
+  const handleRemoveSymbol = (symbolToRemove) => {
+    setSymbolsList(symbolsList.filter(s => s !== symbolToRemove))
+  }
+
+  const handleSymbolInputKeyPress = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      handleAddSymbol()
+    }
+  }
+
   const handleStartTrading = () => {
-    const symbolList = symbols.split(',').map(s => s.trim().toUpperCase()).filter(s => s)
-    if (symbolList.length === 0) {
-      alert('Please enter at least one symbol')
+    if (symbolsList.length === 0) {
+      alert('Please add at least one symbol')
       return
     }
     startTradingMutation.mutate({
-      symbols: symbolList,
+      symbols: symbolsList,
       strategy_name: selectedStrategy
     })
   }
@@ -311,18 +370,110 @@ function ControlPanel() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Symbols to Trade (comma-separated)
+              Symbols to Trade
             </label>
-            <input
-              type="text"
-              value={symbols}
-              onChange={(e) => setSymbols(e.target.value)}
-              disabled={isEngineRunning}
-              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
-              placeholder="AAPL,MSFT,GOOGL"
-            />
+
+            {/* Symbol Input */}
+            <div className="flex gap-2 mb-3">
+              <div className="flex-1">
+                <input
+                  type="text"
+                  value={symbolInput}
+                  onChange={(e) => {
+                    setSymbolInput(e.target.value.toUpperCase())
+                    setValidationError('')
+                  }}
+                  onKeyPress={handleSymbolInputKeyPress}
+                  disabled={isEngineRunning || isValidating}
+                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed uppercase"
+                  placeholder="Enter symbol and press Enter (e.g., AAPL, BRK.B)"
+                  maxLength={10}
+                />
+                {isValidating && (
+                  <p className="mt-1 text-xs text-blue-600 flex items-center">
+                    <svg className="animate-spin h-3 w-3 mr-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Validating symbol...
+                  </p>
+                )}
+                {validationError && !isValidating && (
+                  <p className="mt-1 text-xs text-red-600">{validationError}</p>
+                )}
+              </div>
+              <button
+                onClick={handleAddSymbol}
+                disabled={isEngineRunning || !symbolInput.trim() || isValidating}
+                className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+              >
+                {isValidating ? (
+                  <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                ) : (
+                  'Add'
+                )}
+              </button>
+            </div>
+
+            {/* Symbols Table */}
+            {symbolsList.length > 0 ? (
+              <div className="border border-gray-200 rounded-md overflow-hidden">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Symbol
+                      </th>
+                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {symbolsList.map((symbol, index) => (
+                      <tr key={symbol} className="hover:bg-gray-50 transition-colors">
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex items-center">
+                            <span className="inline-flex items-center justify-center h-8 w-8 rounded-full bg-indigo-100 text-indigo-600 font-semibold text-xs mr-3">
+                              {index + 1}
+                            </span>
+                            <span className="text-sm font-medium text-gray-900">{symbol}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                          <button
+                            onClick={() => handleRemoveSymbol(symbol)}
+                            disabled={isEngineRunning}
+                            className="inline-flex items-center justify-center h-7 w-7 rounded-full bg-red-50 text-red-600 hover:bg-red-100 transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+                            title="Remove symbol"
+                          >
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="border-2 border-dashed border-gray-300 rounded-md p-6 text-center">
+                <svg className="mx-auto h-10 w-10 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                <p className="mt-2 text-sm text-gray-500">No symbols added yet</p>
+                <p className="text-xs text-gray-400">Enter a symbol above and press Enter to add</p>
+              </div>
+            )}
+
             {isEngineRunning && (
-              <p className="mt-1 text-xs text-gray-500">Stop the engine to change symbols</p>
+              <p className="mt-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                ⚠️ Stop the engine to modify symbols
+              </p>
             )}
           </div>
 

@@ -56,6 +56,7 @@ export const symbolConfigAPI = {
   createConfig: (data) => api.post('/symbol-config', data),
   updateConfig: (symbol, data) => api.put(`/symbol-config/${symbol}`, data),
   deleteConfig: (symbol) => api.delete(`/symbol-config/${symbol}`),
+  validateSymbol: (symbol) => api.get(`/symbol-config/validate/${symbol}`),
 }
 
 export const paperAccountAPI = {
