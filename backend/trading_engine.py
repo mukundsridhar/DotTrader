@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, and_
 
-from backend.models import Trade, Position, Signal, StrategyConfig, SymbolConfig
+from backend.models import Trade, Position, Signal, StrategyConfig, SymbolConfig, GlobalConfig
 from backend.signal_engine import SignalEngine
 from backend.options_selector import OptionsSelector
 from backend.webull_client import WebullClient
@@ -35,24 +35,49 @@ class TradingEngine:
         """
         self.db_session = db_session
         self.running = False
-        self.paper_trading = settings.trading_mode == "paper"
 
         # Initialize components
-        self.webull_client = WebullClient(paper_trading=self.paper_trading)
+        # Note: paper_trading mode will be determined from database config
+        self.webull_client = None  # Will be initialized in start()
         self.signal_engine = SignalEngine(db_session)
-        self.options_selector = OptionsSelector(self.webull_client)
+        self.options_selector = None  # Will be initialized in start()
         self.notification_service = NotificationService()
 
-        # Trading constraints
-        self.max_positions = settings.max_positions
-        self.cooldown_minutes = settings.cooldown_period_minutes
+        # Trading state
         self.last_trade_times = {}
 
-        # Advanced trading parameters
-        self.scale_in_aggression = settings.scale_in_aggression
-        self.stop_loss_pct = settings.stop_loss_pct
-        self.take_profit_pct = settings.take_profit_pct
-        self.max_position_size_pct = settings.max_position_size_percent
+    async def _get_global_config(self) -> GlobalConfig:
+        """
+        Get global configuration from database.
+
+        Returns fresh config on each call - no caching.
+        Falls back to creating default config if none exists.
+        """
+        result = await self.db_session.execute(select(GlobalConfig).limit(1))
+        config = result.scalar_one_or_none()
+
+        if not config:
+            # Create default config from settings
+            config = GlobalConfig(
+                trading_mode=settings.trading_mode,
+                default_timeframe=settings.default_timeframe,
+                check_interval_seconds=settings.check_interval_seconds,
+                max_positions=settings.max_positions,
+                max_position_size_percent=settings.max_position_size_percent,
+                min_account_balance=settings.min_account_balance,
+                cooldown_period_minutes=settings.cooldown_period_minutes,
+                scale_in_aggression=settings.scale_in_aggression,
+                stop_loss_pct=settings.stop_loss_pct,
+                take_profit_pct=settings.take_profit_pct,
+                options_expiry_days=settings.options_expiry_days,
+                min_open_interest=settings.min_open_interest,
+                max_bid_ask_spread_percent=settings.max_bid_ask_spread_percent
+            )
+            self.db_session.add(config)
+            await self.db_session.commit()
+            await self.db_session.refresh(config)
+
+        return config
 
     async def start(self):
         """Start the trading engine."""
@@ -60,12 +85,22 @@ class TradingEngine:
             logger.warning("Trading engine is already running")
             return
 
+        # Get config from database
+        global_config = await self._get_global_config()
+        paper_trading = global_config.trading_mode == "paper"
+
         logger.info("Starting trading engine...")
-        logger.info(f"Advanced settings: Scale-in {self.scale_in_aggression}%, Stop-loss {self.stop_loss_pct}%, Take-profit {self.take_profit_pct}%")
+        logger.info(f"Mode: {global_config.trading_mode}")
+        logger.info(f"Advanced settings: Scale-in {global_config.scale_in_aggression}%, Stop-loss {global_config.stop_loss_pct}%, Take-profit {global_config.take_profit_pct}%")
+
+        # Initialize Webull client with current mode
+        self.webull_client = WebullClient(paper_trading=paper_trading)
+        self.options_selector = OptionsSelector(self.webull_client)
+
         self.running = True
 
         # Authenticate with Webull
-        if not self.paper_trading:
+        if not paper_trading:
             authenticated = await self.webull_client.login()
             if not authenticated:
                 logger.error("Failed to authenticate with Webull. Stopping engine.")
@@ -75,7 +110,7 @@ class TradingEngine:
         # Send startup notification
         await self.notification_service.send_system_notification(
             "Trading Engine Started",
-            f"Mode: {settings.trading_mode.upper()}\nScale-in: {self.scale_in_aggression}%\nStop-loss: {self.stop_loss_pct}%\nTake-profit: {self.take_profit_pct}%"
+            f"Mode: {global_config.trading_mode.upper()}\nScale-in: {global_config.scale_in_aggression}%\nStop-loss: {global_config.stop_loss_pct}%\nTake-profit: {global_config.take_profit_pct}%"
         )
 
         logger.info("Trading engine started successfully")
@@ -141,13 +176,13 @@ class TradingEngine:
         logger.debug(f"Processing {symbol}...")
 
         # Check cooldown period
-        if not self._check_cooldown(symbol):
+        if not await self._check_cooldown(symbol):
             logger.debug(f"Symbol {symbol} is in cooldown period")
             return
 
         # Get symbol-specific configuration
         symbol_config = await self._get_symbol_config(symbol)
-        params = self._get_trading_params(symbol_config)
+        params = await self._get_trading_params(symbol_config)
 
         # Generate signal
         signal = await self.signal_engine.generate_signal(
@@ -478,7 +513,7 @@ class TradingEngine:
                 {'symbol': symbol}
             )
 
-    def _check_cooldown(self, symbol: str) -> bool:
+    async def _check_cooldown(self, symbol: str) -> bool:
         """
         Check if symbol is in cooldown period.
 
@@ -491,8 +526,9 @@ class TradingEngine:
         if symbol not in self.last_trade_times:
             return True
 
+        global_config = await self._get_global_config()
         last_trade = self.last_trade_times[symbol]
-        cooldown_end = last_trade + timedelta(minutes=self.cooldown_minutes)
+        cooldown_end = last_trade + timedelta(minutes=global_config.cooldown_period_minutes)
 
         return datetime.now() >= cooldown_end
 
@@ -511,7 +547,7 @@ class TradingEngine:
         )
         return result.scalar_one_or_none()
 
-    def _get_trading_params(self, symbol_config: Optional[SymbolConfig]) -> Dict[str, float]:
+    async def _get_trading_params(self, symbol_config: Optional[SymbolConfig]) -> Dict[str, float]:
         """
         Get trading parameters for a symbol, using symbol-specific config or global defaults.
 
@@ -530,13 +566,14 @@ class TradingEngine:
                 'max_position_size_pct': symbol_config.max_position_size_pct
             }
         else:
-            # Fall back to global settings
+            # Fall back to global config from database
+            global_config = await self._get_global_config()
             return {
-                'timeframe': settings.default_timeframe,
-                'scale_in_aggression': self.scale_in_aggression,
-                'stop_loss_pct': self.stop_loss_pct,
-                'take_profit_pct': self.take_profit_pct,
-                'max_position_size_pct': self.max_position_size_pct
+                'timeframe': global_config.default_timeframe,
+                'scale_in_aggression': global_config.scale_in_aggression,
+                'stop_loss_pct': global_config.stop_loss_pct,
+                'take_profit_pct': global_config.take_profit_pct,
+                'max_position_size_pct': global_config.max_position_size_percent
             }
 
     async def _get_open_positions(self) -> List[Position]:
@@ -622,7 +659,7 @@ class TradingEngine:
             try:
                 # Get symbol-specific configuration
                 symbol_config = await self._get_symbol_config(position.symbol)
-                params = self._get_trading_params(symbol_config)
+                params = await self._get_trading_params(symbol_config)
 
                 # Get current market data
                 df = await self.signal_engine.get_market_data(

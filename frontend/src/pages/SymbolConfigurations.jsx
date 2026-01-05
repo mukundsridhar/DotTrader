@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { symbolConfigAPI, configAPI } from '../services/api'
+import { symbolConfigAPI, globalConfigAPI } from '../services/api'
 
 function SymbolConfigurations() {
   const queryClient = useQueryClient()
@@ -20,14 +20,14 @@ function SymbolConfigurations() {
     is_active: true
   })
   const [globalFormData, setGlobalFormData] = useState({
-    DEFAULT_TIMEFRAME: '1h',
-    SCALE_IN_AGGRESSION: '25',
-    STOP_LOSS_PCT: '0',
-    TAKE_PROFIT_PCT: '0',
-    MAX_POSITION_SIZE_PERCENT: '10',
-    OPTIONS_EXPIRY_DAYS: '365',
-    MIN_OPEN_INTEREST: '100',
-    MAX_BID_ASK_SPREAD_PERCENT: '5.0'
+    default_timeframe: '1h',
+    scale_in_aggression: 25,
+    stop_loss_pct: 0,
+    take_profit_pct: 0,
+    max_position_size_percent: 10,
+    options_expiry_days: 365,
+    min_open_interest: 100,
+    max_bid_ask_spread_percent: 5.0
   })
 
   // Fetch all symbol configs
@@ -38,8 +38,8 @@ function SymbolConfigurations() {
 
   // Fetch global settings for reference
   const { data: globalSettings } = useQuery({
-    queryKey: ['env-vars'],
-    queryFn: () => configAPI.getEnvVars().then(res => res.data),
+    queryKey: ['global-config'],
+    queryFn: () => globalConfigAPI.getConfig().then(res => res.data),
   })
 
   const createMutation = useMutation({
@@ -80,11 +80,11 @@ function SymbolConfigurations() {
   })
 
   const updateGlobalsMutation = useMutation({
-    mutationFn: (variables) => configAPI.updateMultipleEnvVars(variables),
+    mutationFn: (data) => globalConfigAPI.updateConfig(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['env-vars'])
+      queryClient.invalidateQueries(['global-config'])
       setEditingGlobals(false)
-      alert('Global defaults updated successfully! Restart backend for changes to take effect.')
+      alert('Global defaults updated successfully! Changes take effect immediately.')
     },
     onError: (error) => {
       alert(`Error updating global settings: ${error.response?.data?.detail || error.message}`)
@@ -151,16 +151,16 @@ function SymbolConfigurations() {
 
   const handleEditGlobals = () => {
     // Populate form with current global settings
-    if (globalSettings?.variables) {
+    if (globalSettings) {
       setGlobalFormData({
-        DEFAULT_TIMEFRAME: globalSettings.variables.DEFAULT_TIMEFRAME || '1h',
-        SCALE_IN_AGGRESSION: globalSettings.variables.SCALE_IN_AGGRESSION || '25',
-        STOP_LOSS_PCT: globalSettings.variables.STOP_LOSS_PCT || '0',
-        TAKE_PROFIT_PCT: globalSettings.variables.TAKE_PROFIT_PCT || '0',
-        MAX_POSITION_SIZE_PERCENT: globalSettings.variables.MAX_POSITION_SIZE_PERCENT || '10',
-        OPTIONS_EXPIRY_DAYS: globalSettings.variables.OPTIONS_EXPIRY_DAYS || '365',
-        MIN_OPEN_INTEREST: globalSettings.variables.MIN_OPEN_INTEREST || '100',
-        MAX_BID_ASK_SPREAD_PERCENT: globalSettings.variables.MAX_BID_ASK_SPREAD_PERCENT || '5.0'
+        default_timeframe: globalSettings.default_timeframe || '1h',
+        scale_in_aggression: globalSettings.scale_in_aggression || 25,
+        stop_loss_pct: globalSettings.stop_loss_pct || 0,
+        take_profit_pct: globalSettings.take_profit_pct || 0,
+        max_position_size_percent: globalSettings.max_position_size_percent || 10,
+        options_expiry_days: globalSettings.options_expiry_days || 365,
+        min_open_interest: globalSettings.min_open_interest || 100,
+        max_bid_ask_spread_percent: globalSettings.max_bid_ask_spread_percent || 5.0
       })
     }
     setEditingGlobals(true)
@@ -214,35 +214,35 @@ function SymbolConfigurations() {
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Timeframe</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.DEFAULT_TIMEFRAME || '1h'}
+                  {globalSettings?.default_timeframe || '1h'}
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Scale-In Aggression</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.SCALE_IN_AGGRESSION || '25'}%
+                  {globalSettings?.scale_in_aggression || 25}%
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Stop-Loss</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.STOP_LOSS_PCT === '0' || !globalSettings?.variables?.STOP_LOSS_PCT
+                  {globalSettings?.stop_loss_pct === 0 || !globalSettings?.stop_loss_pct
                     ? <span className="text-gray-400">Disabled</span>
-                    : `${globalSettings?.variables?.STOP_LOSS_PCT}%`}
+                    : `${globalSettings?.stop_loss_pct}%`}
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Take-Profit</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.TAKE_PROFIT_PCT === '0' || !globalSettings?.variables?.TAKE_PROFIT_PCT
+                  {globalSettings?.take_profit_pct === 0 || !globalSettings?.take_profit_pct
                     ? <span className="text-gray-400">Disabled</span>
-                    : `${globalSettings?.variables?.TAKE_PROFIT_PCT}%`}
+                    : `${globalSettings?.take_profit_pct}%`}
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Max Position Size</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.MAX_POSITION_SIZE_PERCENT || '10'}%
+                  {globalSettings?.max_position_size_percent || 10}%
                 </div>
               </div>
             </div>
@@ -255,19 +255,19 @@ function SymbolConfigurations() {
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Options Expiry Days</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.OPTIONS_EXPIRY_DAYS || '365'}
+                  {globalSettings?.options_expiry_days || 365}
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Min Open Interest</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.MIN_OPEN_INTEREST || '100'}
+                  {globalSettings?.min_open_interest || 100}
                 </div>
               </div>
               <div className="bg-gray-100 rounded-md p-3">
                 <div className="text-xs text-gray-600 mb-1">Max Bid-Ask Spread</div>
                 <div className="text-lg font-semibold text-indigo-600">
-                  {globalSettings?.variables?.MAX_BID_ASK_SPREAD_PERCENT || '5.0'}%
+                  {globalSettings?.max_bid_ask_spread_percent || 5.0}%
                 </div>
               </div>
             </div>
@@ -291,8 +291,8 @@ function SymbolConfigurations() {
                   Timeframe
                 </label>
                 <select
-                  value={globalFormData.DEFAULT_TIMEFRAME}
-                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, DEFAULT_TIMEFRAME: e.target.value }))}
+                  value={globalFormData.default_timeframe}
+                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, default_timeframe: e.target.value }))}
                   className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                   required
                 >
@@ -311,8 +311,8 @@ function SymbolConfigurations() {
                   step="0.1"
                   min="1"
                   max="100"
-                  value={globalFormData.MAX_POSITION_SIZE_PERCENT}
-                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, MAX_POSITION_SIZE_PERCENT: e.target.value }))}
+                  value={globalFormData.max_position_size_percent}
+                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, max_position_size_percent: parseFloat(e.target.value) }))}
                   className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                   required
                 />
@@ -320,15 +320,15 @@ function SymbolConfigurations() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Scale-In Aggression: {globalFormData.SCALE_IN_AGGRESSION}%
+                  Scale-In Aggression: {globalFormData.scale_in_aggression}%
                 </label>
                 <input
                   type="range"
                   min="5"
                   max="100"
                   step="5"
-                  value={globalFormData.SCALE_IN_AGGRESSION}
-                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, SCALE_IN_AGGRESSION: e.target.value }))}
+                  value={globalFormData.scale_in_aggression}
+                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, scale_in_aggression: parseFloat(e.target.value) }))}
                   className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
                 />
               </div>
@@ -342,8 +342,8 @@ function SymbolConfigurations() {
                   step="0.1"
                   min="0"
                   max="100"
-                  value={globalFormData.STOP_LOSS_PCT}
-                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, STOP_LOSS_PCT: e.target.value }))}
+                  value={globalFormData.stop_loss_pct}
+                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, stop_loss_pct: parseFloat(e.target.value) }))}
                   className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                   required
                 />
@@ -358,8 +358,8 @@ function SymbolConfigurations() {
                   step="0.1"
                   min="0"
                   max="500"
-                  value={globalFormData.TAKE_PROFIT_PCT}
-                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, TAKE_PROFIT_PCT: e.target.value }))}
+                  value={globalFormData.take_profit_pct}
+                  onChange={(e) => setGlobalFormData(prev => ({ ...prev, take_profit_pct: parseFloat(e.target.value) }))}
                   className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                   required
                 />
@@ -377,8 +377,8 @@ function SymbolConfigurations() {
                     type="number"
                     min="1"
                     max="1825"
-                    value={globalFormData.OPTIONS_EXPIRY_DAYS}
-                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, OPTIONS_EXPIRY_DAYS: e.target.value }))}
+                    value={globalFormData.options_expiry_days}
+                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, options_expiry_days: parseInt(e.target.value) }))}
                     className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     required
                   />
@@ -392,8 +392,8 @@ function SymbolConfigurations() {
                     type="number"
                     min="0"
                     max="100000"
-                    value={globalFormData.MIN_OPEN_INTEREST}
-                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, MIN_OPEN_INTEREST: e.target.value }))}
+                    value={globalFormData.min_open_interest}
+                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, min_open_interest: parseInt(e.target.value) }))}
                     className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     required
                   />
@@ -408,8 +408,8 @@ function SymbolConfigurations() {
                     step="0.1"
                     min="0.1"
                     max="50"
-                    value={globalFormData.MAX_BID_ASK_SPREAD_PERCENT}
-                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, MAX_BID_ASK_SPREAD_PERCENT: e.target.value }))}
+                    value={globalFormData.max_bid_ask_spread_percent}
+                    onChange={(e) => setGlobalFormData(prev => ({ ...prev, max_bid_ask_spread_percent: parseFloat(e.target.value) }))}
                     className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     required
                   />

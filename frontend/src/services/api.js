@@ -65,5 +65,10 @@ export const paperAccountAPI = {
   resetAccount: (initialBalance) => api.post('/paper-account/reset', { initial_balance: initialBalance }),
 }
 
+export const globalConfigAPI = {
+  getConfig: () => api.get('/global-config'),
+  updateConfig: (data) => api.put('/global-config', data),
+}
+
 export default api
 
