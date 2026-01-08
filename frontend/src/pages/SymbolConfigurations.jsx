@@ -179,8 +179,8 @@ function SymbolConfigurations() {
     <div className="px-4 py-6 sm:px-0">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Trading Configuration</h1>
-          <p className="mt-2 text-sm text-gray-600">
+          <h1 className="text-3xl font-bold text-gray-100">Trading Configuration</h1>
+          <p className="mt-2 text-sm text-gray-400">
             Configure trading parameters and options settings globally or per-ticker. For any tickers that do not have a custom trading parameter set, global options trading settings will be used.
           </p>
         </div>
@@ -188,13 +188,13 @@ function SymbolConfigurations() {
           <div className="flex space-x-3">
             <button
               onClick={handleEditGlobals}
-              className="bg-gray-600 text-white px-4 py-2 rounded-md hover:bg-gray-700"
+              className="btn-secondary"
             >
               Edit Global Defaults
             </button>
             <button
               onClick={() => setIsAddingNew(true)}
-              className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700"
+              className="btn-primary"
             >
               + Add Symbol
             </button>
@@ -203,45 +203,45 @@ function SymbolConfigurations() {
       </div>
 
       {/* Global Settings Reference */}
-      <div className="bg-white border border-gray-200 rounded-lg shadow-sm p-6 mb-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Global Default Settings</h3>
+      <div className="card border border-dark-border rounded-lg shadow-sm p-6 mb-6">
+        <h3 className="text-lg font-semibold text-gray-100 mb-4">Global Default Settings</h3>
 
         <div className="space-y-6">
           {/* Trading Parameters */}
           <div>
-            <h4 className="text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-200">Trading Parameters</h4>
+            <h4 className="text-sm font-medium text-gray-300 mb-3 pb-2 border-b border-dark-border">Trading Parameters</h4>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Timeframe</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Timeframe</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.default_timeframe || '1h'}
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Scale-In Aggression</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Scale-In Aggression</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.scale_in_aggression || 25}%
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Stop-Loss</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Stop-Loss</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.stop_loss_pct === 0 || !globalSettings?.stop_loss_pct
-                    ? <span className="text-gray-400">Disabled</span>
+                    ? <span className="text-gray-500">Disabled</span>
                     : `${globalSettings?.stop_loss_pct}%`}
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Take-Profit</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Take-Profit</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.take_profit_pct === 0 || !globalSettings?.take_profit_pct
-                    ? <span className="text-gray-400">Disabled</span>
+                    ? <span className="text-gray-500">Disabled</span>
                     : `${globalSettings?.take_profit_pct}%`}
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Max Position Size</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Max Position Size</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.max_position_size_percent || 10}%
                 </div>
               </div>
@@ -250,23 +250,23 @@ function SymbolConfigurations() {
 
           {/* Options Settings */}
           <div>
-            <h4 className="text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-200">Options Settings</h4>
+            <h4 className="text-sm font-medium text-gray-300 mb-3 pb-2 border-b border-dark-border">Options Settings</h4>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Options Expiry Days</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Options Expiry Days</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.options_expiry_days || 365}
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Min Open Interest</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Min Open Interest</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.min_open_interest || 100}
                 </div>
               </div>
-              <div className="bg-gray-100 rounded-md p-3">
-                <div className="text-xs text-gray-600 mb-1">Max Bid-Ask Spread</div>
-                <div className="text-lg font-semibold text-indigo-600">
+              <div className="bg-dark-elevated rounded-md p-3">
+                <div className="text-xs text-gray-400 mb-1">Max Bid-Ask Spread</div>
+                <div className="text-lg font-semibold text-primary">
                   {globalSettings?.max_bid_ask_spread_percent || 5.0}%
                 </div>
               </div>
@@ -277,23 +277,23 @@ function SymbolConfigurations() {
 
       {/* Edit Global Defaults Form */}
       {editingGlobals && (
-        <div className="bg-white shadow rounded-lg p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="card shadow rounded-lg p-6 mb-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">
             Edit Global Default Settings
           </h2>
-          <p className="text-sm text-gray-600 mb-4">
+          <p className="text-sm text-gray-400 mb-4">
             These settings apply to all symbols that don't have custom configurations.
           </p>
           <form onSubmit={handleSubmitGlobals} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Timeframe
                 </label>
                 <select
                   value={globalFormData.default_timeframe}
                   onChange={(e) => setGlobalFormData(prev => ({ ...prev, default_timeframe: e.target.value }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="select"
                   required
                 >
                   <option value="1h">1 Hour</option>
@@ -303,7 +303,7 @@ function SymbolConfigurations() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Max Position Size (%)
                 </label>
                 <input
@@ -313,13 +313,13 @@ function SymbolConfigurations() {
                   max="100"
                   value={globalFormData.max_position_size_percent}
                   onChange={(e) => setGlobalFormData(prev => ({ ...prev, max_position_size_percent: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Scale-In Aggression: {globalFormData.scale_in_aggression}%
                 </label>
                 <input
@@ -329,12 +329,12 @@ function SymbolConfigurations() {
                   step="5"
                   value={globalFormData.scale_in_aggression}
                   onChange={(e) => setGlobalFormData(prev => ({ ...prev, scale_in_aggression: parseFloat(e.target.value) }))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                  className="w-full h-2 bg-dark-elevated rounded-lg appearance-none cursor-pointer"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Stop-Loss (%) - 0 = Disabled
                 </label>
                 <input
@@ -344,13 +344,13 @@ function SymbolConfigurations() {
                   max="100"
                   value={globalFormData.stop_loss_pct}
                   onChange={(e) => setGlobalFormData(prev => ({ ...prev, stop_loss_pct: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Take-Profit (%) - 0 = Disabled
                 </label>
                 <input
@@ -360,17 +360,17 @@ function SymbolConfigurations() {
                   max="500"
                   value={globalFormData.take_profit_pct}
                   onChange={(e) => setGlobalFormData(prev => ({ ...prev, take_profit_pct: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
             </div>
 
-            <div className="border-t border-gray-200 pt-4 mt-4">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Options Settings</h3>
+            <div className="border-t border-dark-border pt-4 mt-4">
+              <h3 className="text-md font-semibold text-gray-100 mb-3">Options Settings</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Options Expiry Days
                   </label>
                   <input
@@ -379,13 +379,13 @@ function SymbolConfigurations() {
                     max="1825"
                     value={globalFormData.options_expiry_days}
                     onChange={(e) => setGlobalFormData(prev => ({ ...prev, options_expiry_days: parseInt(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Min Open Interest
                   </label>
                   <input
@@ -394,13 +394,13 @@ function SymbolConfigurations() {
                     max="100000"
                     value={globalFormData.min_open_interest}
                     onChange={(e) => setGlobalFormData(prev => ({ ...prev, min_open_interest: parseInt(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Max Bid-Ask Spread (%)
                   </label>
                   <input
@@ -410,7 +410,7 @@ function SymbolConfigurations() {
                     max="50"
                     value={globalFormData.max_bid_ask_spread_percent}
                     onChange={(e) => setGlobalFormData(prev => ({ ...prev, max_bid_ask_spread_percent: parseFloat(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
@@ -421,14 +421,14 @@ function SymbolConfigurations() {
               <button
                 type="submit"
                 disabled={updateGlobalsMutation.isPending}
-                className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400"
+                className="btn-primary disabled:opacity-50"
               >
                 Save Global Defaults
               </button>
               <button
                 type="button"
                 onClick={handleCancel}
-                className="bg-gray-300 text-gray-700 px-6 py-2 rounded-md hover:bg-gray-400"
+                className="btn-secondary"
               >
                 Cancel
               </button>
@@ -439,14 +439,14 @@ function SymbolConfigurations() {
 
       {/* Add/Edit Symbol Form */}
       {isAddingNew && (
-        <div className="bg-white shadow rounded-lg p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="card shadow rounded-lg p-6 mb-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">
             {editingSymbol ? `Edit ${editingSymbol}` : 'Add New Symbol Configuration'}
           </h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Symbol
                 </label>
                 <input
@@ -454,20 +454,20 @@ function SymbolConfigurations() {
                   value={formData.symbol}
                   onChange={(e) => setFormData(prev => ({ ...prev, symbol: e.target.value.toUpperCase() }))}
                   disabled={!!editingSymbol}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm uppercase disabled:bg-gray-100"
+                  className="input uppercase disabled:opacity-50"
                   placeholder="AAPL"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Timeframe
                 </label>
                 <select
                   value={formData.timeframe}
                   onChange={(e) => setFormData(prev => ({ ...prev, timeframe: e.target.value }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="select"
                   required
                 >
                   <option value="1h">1 Hour</option>
@@ -477,7 +477,7 @@ function SymbolConfigurations() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Max Position Size (%)
                 </label>
                 <input
@@ -487,13 +487,13 @@ function SymbolConfigurations() {
                   max="100"
                   value={formData.max_position_size_pct}
                   onChange={(e) => setFormData(prev => ({ ...prev, max_position_size_pct: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Scale-In Aggression: {formData.scale_in_aggression}%
                 </label>
                 <input
@@ -503,12 +503,12 @@ function SymbolConfigurations() {
                   step="5"
                   value={formData.scale_in_aggression}
                   onChange={(e) => setFormData(prev => ({ ...prev, scale_in_aggression: parseFloat(e.target.value) }))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                  className="w-full h-2 bg-dark-elevated rounded-lg appearance-none cursor-pointer"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Stop-Loss (%) - 0 = Disabled
                 </label>
                 <input
@@ -518,13 +518,13 @@ function SymbolConfigurations() {
                   max="100"
                   value={formData.stop_loss_pct}
                   onChange={(e) => setFormData(prev => ({ ...prev, stop_loss_pct: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-gray-300 mb-2">
                   Take-Profit (%) - 0 = Disabled
                 </label>
                 <input
@@ -534,17 +534,17 @@ function SymbolConfigurations() {
                   max="500"
                   value={formData.take_profit_pct}
                   onChange={(e) => setFormData(prev => ({ ...prev, take_profit_pct: parseFloat(e.target.value) }))}
-                  className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="input"
                   required
                 />
               </div>
             </div>
 
-            <div className="border-t border-gray-200 pt-4 mt-4">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Options Settings</h3>
+            <div className="border-t border-dark-border pt-4 mt-4">
+              <h3 className="text-md font-semibold text-gray-100 mb-3">Options Settings</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Options Expiry Days
                   </label>
                   <input
@@ -553,13 +553,13 @@ function SymbolConfigurations() {
                     max="1825"
                     value={formData.options_expiry_days}
                     onChange={(e) => setFormData(prev => ({ ...prev, options_expiry_days: parseInt(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Min Open Interest
                   </label>
                   <input
@@ -568,13 +568,13 @@ function SymbolConfigurations() {
                     max="100000"
                     value={formData.min_open_interest}
                     onChange={(e) => setFormData(prev => ({ ...prev, min_open_interest: parseInt(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Max Bid-Ask Spread (%)
                   </label>
                   <input
@@ -584,7 +584,7 @@ function SymbolConfigurations() {
                     max="50"
                     value={formData.max_bid_ask_spread_percent}
                     onChange={(e) => setFormData(prev => ({ ...prev, max_bid_ask_spread_percent: parseFloat(e.target.value) }))}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input"
                     required
                   />
                 </div>
@@ -596,9 +596,9 @@ function SymbolConfigurations() {
                 type="checkbox"
                 checked={formData.is_active}
                 onChange={(e) => setFormData(prev => ({ ...prev, is_active: e.target.checked }))}
-                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                className="h-4 w-4 text-primary focus:ring-primary border-dark-border rounded"
               />
-              <label className="ml-2 block text-sm text-gray-900">
+              <label className="ml-2 block text-sm text-gray-100">
                 Active (enable trading for this symbol)
               </label>
             </div>
@@ -607,14 +607,14 @@ function SymbolConfigurations() {
               <button
                 type="submit"
                 disabled={createMutation.isPending || updateMutation.isPending}
-                className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400"
+                className="btn-primary disabled:opacity-50"
               >
                 {editingSymbol ? 'Update' : 'Create'}
               </button>
               <button
                 type="button"
                 onClick={handleCancel}
-                className="bg-gray-300 text-gray-700 px-6 py-2 rounded-md hover:bg-gray-400"
+                className="btn-secondary"
               >
                 Cancel
               </button>
@@ -624,87 +624,87 @@ function SymbolConfigurations() {
       )}
 
       {/* Configurations Table */}
-      <div className="bg-white shadow rounded-lg overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
+      <div className="table-container shadow rounded-lg overflow-hidden scrollbar-thin">
+        <table className="table">
+          <thead className="table-header">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Symbol
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Timeframe
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Scale-In
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Stop-Loss
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Take-Profit
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Max Position
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell">
                 Status
               </th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="table-header-cell text-right">
                 Actions
               </th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
+          <tbody className="table-body divide-y divide-dark-border">
             {symbolConfigs && symbolConfigs.length > 0 ? (
               symbolConfigs.map((config) => (
-                <tr key={config.id}>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                <tr key={config.id} className="table-row">
+                  <td className="table-cell font-medium">
                     {config.symbol}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="table-cell">
                     {config.timeframe || '1h'}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="table-cell">
                     {config.scale_in_aggression}%
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="table-cell">
                     {config.stop_loss_pct === 0 ? (
-                      <span className="text-gray-400">Disabled</span>
+                      <span className="text-gray-500">Disabled</span>
                     ) : (
                       `${config.stop_loss_pct}%`
                     )}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="table-cell">
                     {config.take_profit_pct === 0 ? (
-                      <span className="text-gray-400">Disabled</span>
+                      <span className="text-gray-500">Disabled</span>
                     ) : (
                       `${config.take_profit_pct}%`
                     )}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="table-cell">
                     {config.max_position_size_pct}%
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
+                  <td className="table-cell">
                     {config.is_active ? (
-                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                      <span className="badge-success">
                         Active
                       </span>
                     ) : (
-                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
+                      <span className="badge-neutral">
                         Inactive
                       </span>
                     )}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  <td className="table-cell text-right font-medium">
                     <button
                       onClick={() => handleEdit(config)}
-                      className="text-indigo-600 hover:text-indigo-900 mr-4"
+                      className="text-primary hover:text-indigo-400 mr-4"
                     >
                       Edit
                     </button>
                     <button
                       onClick={() => handleDelete(config.symbol)}
-                      className="text-red-600 hover:text-red-900"
+                      className="text-danger hover:text-red-400"
                     >
                       Delete
                     </button>
@@ -713,12 +713,12 @@ function SymbolConfigurations() {
               ))
             ) : (
               <tr>
-                <td colSpan="8" className="px-6 py-8 text-center text-sm text-gray-500">
+                <td colSpan="8" className="px-6 py-8 text-center text-sm text-gray-400">
                   No symbol-specific configurations. All symbols use global settings.
                   <br />
                   <button
                     onClick={() => setIsAddingNew(true)}
-                    className="mt-2 text-indigo-600 hover:text-indigo-800"
+                    className="mt-2 text-primary hover:text-indigo-400"
                   >
                     Add your first symbol configuration →
                   </button>
