@@ -27,7 +27,6 @@ class BacktestRequest(BaseModel):
     options_dte: int = 365  # Days to expiration for options
     position_size_pct: float = 10.0  # Max percentage of balance to use per position
     scale_in_aggression: float = 25.0  # Scale-in aggression (5-100%)
-    use_ema_filter: bool = False  # 200-day EMA trend filter (entries only)
     stop_loss_pct: float = 0.0  # Stop-loss percentage (0 = disabled, e.g., 20 = exit at -20%)
     take_profit_pct: float = 0.0  # Take-profit percentage (0 = disabled, e.g., 50 = exit at +50%)
     parameters: Optional[Dict[str, Any]] = None
@@ -80,7 +79,6 @@ async def run_backtest(request: BacktestRequest, db: AsyncSession = Depends(get_
         options_dte=request.options_dte,
         max_position_size_pct=request.position_size_pct,
         scale_in_aggression=request.scale_in_aggression,
-        use_ema_filter=request.use_ema_filter,
         stop_loss_pct=request.stop_loss_pct,
         take_profit_pct=request.take_profit_pct
     )

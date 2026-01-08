@@ -10,6 +10,9 @@ from .strategy import router as strategy_router
 from .trading import router as trading_router
 from .backtest import router as backtest_router
 from .config import router as config_router
+from .symbol_config import router as symbol_config_router
+from .paper_account import router as paper_account_router
+from .global_config import router as global_config_router
 
 __all__ = [
     "status_router",
@@ -20,5 +23,8 @@ __all__ = [
     "trading_router",
     "backtest_router",
     "config_router",
+    "symbol_config_router",
+    "paper_account_router",
+    "global_config_router",
 ]
 

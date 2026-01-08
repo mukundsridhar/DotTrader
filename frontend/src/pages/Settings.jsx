@@ -60,18 +60,18 @@ function Settings() {
 
   return (
     <div className="px-4 py-6 sm:px-0">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">Settings</h1>
+      <h1 className="text-3xl font-bold text-gray-100 mb-6">Settings</h1>
 
       {showRestartWarning && (
-        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
+        <div className="bg-dark-elevated border-l-4 border-warning p-4 mb-6">
           <div className="flex">
             <div className="flex-shrink-0">
-              <svg className="h-5 w-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+              <svg className="h-5 w-5 text-warning" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
               </svg>
             </div>
             <div className="ml-3">
-              <p className="text-sm text-yellow-700">
+              <p className="text-sm text-warning">
                 Settings have been saved. Please restart the backend server for changes to take effect.
               </p>
             </div>
@@ -81,40 +81,40 @@ function Settings() {
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Application Settings */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Application Settings</h2>
-          
+        <div className="card shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">Application Settings</h2>
+
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Trading Mode
               </label>
               <select
                 value={getValue('TRADING_MODE')}
                 onChange={(e) => handleChange('TRADING_MODE', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="select mt-1 block w-full"
               >
                 <option value="paper">Paper Trading (Simulated)</option>
                 <option value="live">Live Trading (Real Money)</option>
               </select>
-              <p className="mt-2 text-sm text-gray-500">
-                {getValue('TRADING_MODE') === 'paper' 
+              <p className="mt-2 text-sm text-gray-400">
+                {getValue('TRADING_MODE') === 'paper'
                   ? 'Paper trading mode simulates trades without real money.'
                   : '⚠️ WARNING: Live trading mode will use real money!'}
               </p>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Check Interval (seconds)
               </label>
               <input
                 type="number"
                 value={getValue('CHECK_INTERVAL_SECONDS')}
                 onChange={(e) => handleChange('CHECK_INTERVAL_SECONDS', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
               />
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-gray-400">
                 How often the bot checks for trading signals (default: 300 = 5 minutes)
               </p>
             </div>
@@ -122,45 +122,45 @@ function Settings() {
         </div>
 
         {/* Webull Credentials */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Webull Credentials</h2>
-          
+        <div className="card shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">Webull Credentials</h2>
+
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Username/Email
               </label>
               <input
                 type="text"
                 value={getValue('WEBULL_USERNAME')}
                 onChange={(e) => handleChange('WEBULL_USERNAME', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
                 placeholder="your@email.com"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Password
               </label>
               <input
                 type="password"
                 value={getValue('WEBULL_PASSWORD')}
                 onChange={(e) => handleChange('WEBULL_PASSWORD', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
                 placeholder="Enter new password or leave masked to keep existing"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Device ID (optional)
               </label>
               <input
                 type="text"
                 value={getValue('WEBULL_DEVICE_ID')}
                 onChange={(e) => handleChange('WEBULL_DEVICE_ID', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
                 placeholder="your_device_id"
               />
             </div>
@@ -168,24 +168,24 @@ function Settings() {
         </div>
 
         {/* Risk Management */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Risk Management</h2>
-          
+        <div className="card shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">Risk Management</h2>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Max Open Positions
               </label>
               <input
                 type="number"
                 value={getValue('MAX_POSITIONS')}
                 onChange={(e) => handleChange('MAX_POSITIONS', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Max Position Size (%)
               </label>
               <input
@@ -193,84 +193,41 @@ function Settings() {
                 step="0.1"
                 value={getValue('MAX_POSITION_SIZE_PERCENT')}
                 onChange={(e) => handleChange('MAX_POSITION_SIZE_PERCENT', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Min Account Balance ($)
               </label>
               <input
                 type="number"
                 value={getValue('MIN_ACCOUNT_BALANCE')}
                 onChange={(e) => handleChange('MIN_ACCOUNT_BALANCE', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Cooldown Period (minutes)
               </label>
               <input
                 type="number"
                 value={getValue('COOLDOWN_PERIOD_MINUTES')}
                 onChange={(e) => handleChange('COOLDOWN_PERIOD_MINUTES', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                className="input mt-1 block w-full"
               />
             </div>
           </div>
         </div>
 
-        {/* Options Settings */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Options Settings</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Options Expiry Days (~1 year)
-              </label>
-              <input
-                type="number"
-                value={getValue('OPTIONS_EXPIRY_DAYS')}
-                onChange={(e) => handleChange('OPTIONS_EXPIRY_DAYS', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Min Open Interest
-              </label>
-              <input
-                type="number"
-                value={getValue('MIN_OPEN_INTEREST')}
-                onChange={(e) => handleChange('MIN_OPEN_INTEREST', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Max Bid-Ask Spread (%)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={getValue('MAX_BID_ASK_SPREAD_PERCENT')}
-                onChange={(e) => handleChange('MAX_BID_ASK_SPREAD_PERCENT', e.target.value)}
-                className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              />
-            </div>
-          </div>
-        </div>
 
         {/* Notifications */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Email Notifications</h2>
-          
+        <div className="card shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">Email Notifications</h2>
+
           <div className="space-y-4">
             <div className="flex items-start">
               <div className="flex items-center h-5">
@@ -278,14 +235,14 @@ function Settings() {
                   type="checkbox"
                   checked={getValue('ENABLE_EMAIL_NOTIFICATIONS') === 'true'}
                   onChange={(e) => handleChange('ENABLE_EMAIL_NOTIFICATIONS', e.target.checked ? 'true' : 'false')}
-                  className="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-300 rounded"
+                  className="focus:ring-primary h-4 w-4 text-primary border-dark-border rounded"
                 />
               </div>
               <div className="ml-3 text-sm">
-                <label className="font-medium text-gray-700">
+                <label className="font-medium text-gray-300">
                   Enable Email Notifications
                 </label>
-                <p className="text-gray-500">
+                <p className="text-gray-400">
                   Receive trade alerts and daily summaries via email
                 </p>
               </div>
@@ -294,75 +251,75 @@ function Settings() {
             {getValue('ENABLE_EMAIL_NOTIFICATIONS') === 'true' && (
               <>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     SMTP Host
                   </label>
                   <input
                     type="text"
                     value={getValue('SMTP_HOST')}
                     onChange={(e) => handleChange('SMTP_HOST', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                     placeholder="smtp.gmail.com"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     SMTP Port
                   </label>
                   <input
                     type="number"
                     value={getValue('SMTP_PORT')}
                     onChange={(e) => handleChange('SMTP_PORT', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     From Email
                   </label>
                   <input
                     type="email"
                     value={getValue('EMAIL_FROM')}
                     onChange={(e) => handleChange('EMAIL_FROM', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     To Email
                   </label>
                   <input
                     type="email"
                     value={getValue('EMAIL_TO')}
                     onChange={(e) => handleChange('EMAIL_TO', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     SMTP Username
                   </label>
                   <input
                     type="text"
                     value={getValue('SMTP_USERNAME')}
                     onChange={(e) => handleChange('SMTP_USERNAME', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     SMTP Password
                   </label>
                   <input
                     type="password"
                     value={getValue('SMTP_PASSWORD')}
                     onChange={(e) => handleChange('SMTP_PASSWORD', e.target.value)}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="input mt-1 block w-full"
                     placeholder="Enter new password or leave masked to keep existing"
                   />
                 </div>
@@ -375,7 +332,7 @@ function Settings() {
         <div className="flex justify-between items-center">
           <div>
             {hasChanges && (
-              <span className="text-sm text-gray-600">
+              <span className="text-sm text-gray-400">
                 {Object.keys(editedVars).length} unsaved change(s)
               </span>
             )}
@@ -385,7 +342,7 @@ function Settings() {
               <button
                 type="button"
                 onClick={handleReset}
-                className="bg-gray-300 text-gray-700 px-6 py-2 rounded-md hover:bg-gray-400"
+                className="btn-secondary"
               >
                 Reset
               </button>
@@ -393,7 +350,7 @@ function Settings() {
             <button
               type="submit"
               disabled={updateMutation.isPending || !hasChanges}
-              className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {updateMutation.isPending ? 'Saving...' : 'Save Settings'}
             </button>

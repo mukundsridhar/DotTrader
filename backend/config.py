@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Trading Mode
     trading_mode: str = Field(default="paper", alias="TRADING_MODE")  # paper or live
     check_interval_seconds: int = Field(default=300, alias="CHECK_INTERVAL_SECONDS")
+    default_timeframe: str = Field(default="1h", alias="DEFAULT_TIMEFRAME")  # 1m, 5m, 15m, 1h, 4h, 1d
+
+    # Paper Trading
+    paper_trading_initial_balance: float = Field(default=100000.0, alias="PAPER_TRADING_INITIAL_BALANCE")
     
     # Webull Credentials
     webull_username: str = Field(default="", alias="WEBULL_USERNAME")
@@ -46,6 +50,9 @@ class Settings(BaseSettings):
     max_position_size_percent: float = Field(default=10.0, alias="MAX_POSITION_SIZE_PERCENT")
     min_account_balance: float = Field(default=1000.0, alias="MIN_ACCOUNT_BALANCE")
     cooldown_period_minutes: int = Field(default=60, alias="COOLDOWN_PERIOD_MINUTES")
+    scale_in_aggression: float = Field(default=25.0, alias="SCALE_IN_AGGRESSION")  # 5-100%
+    stop_loss_pct: float = Field(default=0.0, alias="STOP_LOSS_PCT")  # 0 = disabled
+    take_profit_pct: float = Field(default=0.0, alias="TAKE_PROFIT_PCT")  # 0 = disabled
     
     # Options Selection
     options_expiry_days: int = Field(default=365, alias="OPTIONS_EXPIRY_DAYS")
