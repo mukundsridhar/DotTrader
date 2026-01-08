@@ -38,6 +38,9 @@ class GlobalConfig(Base):
     min_open_interest = Column(Integer, nullable=False, default=100)
     max_bid_ask_spread_percent = Column(Float, nullable=False, default=5.0)
 
+    # Trading Symbols (stored as JSON string)
+    symbols_to_trade = Column(String, nullable=False, default='["AAPL","MSFT","GOOGL"]')
+
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { tradingAPI, statusAPI, symbolConfigAPI, paperAccountAPI } from '../services/api'
+import { tradingAPI, statusAPI, symbolConfigAPI, paperAccountAPI, globalConfigAPI } from '../services/api'
 
 function ControlPanel() {
   const queryClient = useQueryClient()
-  const [symbolsList, setSymbolsList] = useState(['AAPL', 'MSFT', 'GOOGL'])
+
   const [symbolInput, setSymbolInput] = useState('')
   const [validationError, setValidationError] = useState('')
   const [isValidating, setIsValidating] = useState(false)
@@ -21,6 +21,12 @@ function ControlPanel() {
     refetchInterval: 5000, // Poll every 5 seconds for live status
   })
 
+  // Fetch symbols from database
+  const { data: symbolsData } = useQuery({
+    queryKey: ['symbols'],
+    queryFn: () => globalConfigAPI.getSymbols().then(res => res.data),
+  })
+
   // Fetch symbol configurations
   const { data: symbolConfigs } = useQuery({
     queryKey: ['symbol-configs'],
@@ -34,6 +40,9 @@ function ControlPanel() {
     enabled: statusData?.trading_mode === 'paper',
     refetchInterval: 10000, // Refresh every 10 seconds
   })
+
+  // Get symbols list from query data
+  const symbolsList = symbolsData?.symbols || []
 
   const startTradingMutation = useMutation({
     mutationFn: (data) => tradingAPI.startTrading(data),
@@ -119,26 +128,36 @@ function ControlPanel() {
         return
       }
 
-      // Symbol is valid, add it to the list
-      setSymbolsList([...symbolsList, symbolToAdd])
+      // Add symbol to database
+      await globalConfigAPI.addSymbol(symbolToAdd)
+
+      // Refresh symbols list from database
+      queryClient.invalidateQueries(['symbols'])
+
       setSymbolInput('')
       setValidationError('')
       setIsValidating(false)
 
       // Show info message if symbol was normalized (e.g., BRK.B -> BRK-B)
       if (result.normalized) {
-        // You could show a toast or info message here
         console.log(`Symbol normalized: ${result.original_symbol} -> ${result.symbol}`)
       }
 
     } catch (error) {
-      setValidationError('Failed to validate symbol. Please try again.')
+      const errorMsg = error.response?.data?.detail || 'Failed to add symbol. Please try again.'
+      setValidationError(errorMsg)
       setIsValidating(false)
     }
   }
 
-  const handleRemoveSymbol = (symbolToRemove) => {
-    setSymbolsList(symbolsList.filter(s => s !== symbolToRemove))
+  const handleRemoveSymbol = async (symbolToRemove) => {
+    try {
+      await globalConfigAPI.removeSymbol(symbolToRemove)
+      // Refresh symbols list from database
+      queryClient.invalidateQueries(['symbols'])
+    } catch (error) {
+      alert(`Error removing symbol: ${error.response?.data?.detail || error.message}`)
+    }
   }
 
   const handleSymbolInputKeyPress = (e) => {

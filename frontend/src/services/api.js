@@ -69,6 +69,10 @@ export const paperAccountAPI = {
 export const globalConfigAPI = {
   getConfig: () => api.get('/global-config'),
   updateConfig: (data) => api.put('/global-config', data),
+  getSymbols: () => api.get('/global-config/symbols'),
+  updateSymbols: (symbols) => api.put('/global-config/symbols', { symbols }),
+  addSymbol: (symbol) => api.post('/global-config/symbols/add', null, { params: { symbol } }),
+  removeSymbol: (symbol) => api.delete(`/global-config/symbols/${symbol}`),
 }
 
 export default api

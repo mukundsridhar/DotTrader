@@ -5,11 +5,12 @@ Provides endpoints to view and update global trading settings stored in database
 Changes take effect immediately without requiring backend restart.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
+import json
 
 from backend.database import get_db
 from backend.models.global_config import GlobalConfig
@@ -51,6 +52,7 @@ class GlobalConfigResponse(BaseModel):
     options_expiry_days: int
     min_open_interest: int
     max_bid_ask_spread_percent: float
+    symbols_to_trade: List[str]
     created_at: str
     updated_at: str
 
@@ -97,6 +99,12 @@ async def get_global_config(db: AsyncSession = Depends(get_db)):
     """Get global trading configuration."""
     config = await get_or_create_global_config(db)
 
+    # Parse symbols from JSON string
+    try:
+        symbols = json.loads(config.symbols_to_trade)
+    except (json.JSONDecodeError, TypeError):
+        symbols = ["AAPL", "MSFT", "GOOGL"]  # Fallback to defaults
+
     return GlobalConfigResponse(
         id=config.id,
         trading_mode=config.trading_mode,
@@ -112,6 +120,7 @@ async def get_global_config(db: AsyncSession = Depends(get_db)):
         options_expiry_days=config.options_expiry_days,
         min_open_interest=config.min_open_interest,
         max_bid_ask_spread_percent=config.max_bid_ask_spread_percent,
+        symbols_to_trade=symbols,
         created_at=config.created_at.isoformat(),
         updated_at=config.updated_at.isoformat()
     )
@@ -161,6 +170,12 @@ async def update_global_config(
     await db.commit()
     await db.refresh(config)
 
+    # Parse symbols from JSON string
+    try:
+        symbols = json.loads(config.symbols_to_trade)
+    except (json.JSONDecodeError, TypeError):
+        symbols = ["AAPL", "MSFT", "GOOGL"]
+
     return GlobalConfigResponse(
         id=config.id,
         trading_mode=config.trading_mode,
@@ -176,6 +191,114 @@ async def update_global_config(
         options_expiry_days=config.options_expiry_days,
         min_open_interest=config.min_open_interest,
         max_bid_ask_spread_percent=config.max_bid_ask_spread_percent,
+        symbols_to_trade=symbols,
         created_at=config.created_at.isoformat(),
         updated_at=config.updated_at.isoformat()
     )
+
+
+class SymbolsUpdate(BaseModel):
+    """Request model for updating symbols list."""
+    symbols: List[str] = Field(..., min_items=1, max_items=50)
+
+
+@router.get("/symbols")
+async def get_symbols(db: AsyncSession = Depends(get_db)):
+    """Get the list of symbols to trade."""
+    config = await get_or_create_global_config(db)
+
+    try:
+        symbols = json.loads(config.symbols_to_trade)
+    except (json.JSONDecodeError, TypeError):
+        symbols = ["AAPL", "MSFT", "GOOGL"]
+
+    return {"symbols": symbols}
+
+
+@router.put("/symbols")
+async def update_symbols(
+    symbols_data: SymbolsUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update the list of symbols to trade."""
+    config = await get_or_create_global_config(db)
+
+    # Validate symbols are uppercase and not empty
+    cleaned_symbols = [s.strip().upper() for s in symbols_data.symbols if s.strip()]
+
+    if not cleaned_symbols:
+        raise HTTPException(status_code=400, detail="At least one valid symbol is required")
+
+    # Store as JSON string
+    config.symbols_to_trade = json.dumps(cleaned_symbols)
+
+    await db.commit()
+    await db.refresh(config)
+
+    return {"symbols": cleaned_symbols, "message": "Symbols updated successfully"}
+
+
+@router.post("/symbols/add")
+async def add_symbol(
+    symbol: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """Add a single symbol to the trading list."""
+    config = await get_or_create_global_config(db)
+
+    # Parse current symbols
+    try:
+        symbols = json.loads(config.symbols_to_trade)
+    except (json.JSONDecodeError, TypeError):
+        symbols = []
+
+    # Clean and validate the new symbol
+    clean_symbol = symbol.strip().upper()
+    if not clean_symbol:
+        raise HTTPException(status_code=400, detail="Symbol cannot be empty")
+
+    # Check if already exists
+    if clean_symbol in symbols:
+        raise HTTPException(status_code=400, detail=f"Symbol {clean_symbol} already exists")
+
+    # Add symbol
+    symbols.append(clean_symbol)
+    config.symbols_to_trade = json.dumps(symbols)
+
+    await db.commit()
+
+    return {"symbols": symbols, "message": f"Added {clean_symbol}"}
+
+
+@router.delete("/symbols/{symbol}")
+async def remove_symbol(
+    symbol: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """Remove a symbol from the trading list."""
+    config = await get_or_create_global_config(db)
+
+    # Parse current symbols
+    try:
+        symbols = json.loads(config.symbols_to_trade)
+    except (json.JSONDecodeError, TypeError):
+        symbols = []
+
+    # Clean symbol
+    clean_symbol = symbol.strip().upper()
+
+    # Check if exists
+    if clean_symbol not in symbols:
+        raise HTTPException(status_code=404, detail=f"Symbol {clean_symbol} not found")
+
+    # Remove symbol
+    symbols.remove(clean_symbol)
+
+    if not symbols:
+        raise HTTPException(status_code=400, detail="Cannot remove last symbol. At least one symbol is required.")
+
+    config.symbols_to_trade = json.dumps(symbols)
+
+    await db.commit()
+
+    return {"symbols": symbols, "message": f"Removed {clean_symbol}"}
