@@ -251,54 +251,89 @@ async def validate_symbol(symbol: str):
 
     Uses yfinance to check if the symbol exists and has valid data.
     Returns validation result with company name if valid.
+
+    NOTE: Automatically converts dots to dashes (e.g., BRK.B -> BRK-B)
+    because yfinance historical data only works with dash format.
     """
     try:
-        symbol = symbol.upper().strip()
+        original_symbol = symbol.upper().strip()
 
         # Basic format check - allow letters, dots, dashes (e.g., BRK.B, BF-A)
         # Length up to 10 to support longer symbols
-        if not symbol or len(symbol) > 10:
+        if not original_symbol or len(original_symbol) > 10:
             return {
                 "valid": False,
-                "symbol": symbol,
+                "symbol": original_symbol,
                 "error": "Symbol too long (max 10 characters)"
             }
 
         # Allow alphanumeric plus dots, dashes, and underscores
-        if not all(c.isalnum() or c in '.-_' for c in symbol):
+        if not all(c.isalnum() or c in '.-_' for c in original_symbol):
             return {
                 "valid": False,
-                "symbol": symbol,
+                "symbol": original_symbol,
                 "error": "Invalid characters in symbol (allowed: letters, numbers, . - _)"
             }
 
-        # Check with yfinance
-        ticker = yf.Ticker(symbol)
+        # Convert dots to dashes for yfinance compatibility
+        # BRK.B -> BRK-B (yfinance only works with dashes for historical data)
+        normalized_symbol = original_symbol.replace('.', '-')
+
+        # Check with yfinance using normalized symbol
+        ticker = yf.Ticker(normalized_symbol)
         info = ticker.info
 
         # Check if we got valid data
-        # yfinance returns a dict with 'symbol' key if valid
-        if not info or 'symbol' not in info or info.get('regularMarketPrice') is None:
+        if not info or len(info) < 3:
             return {
                 "valid": False,
-                "symbol": symbol,
+                "symbol": original_symbol,
                 "error": "Symbol not found or no market data available"
             }
 
+        # Verify it's a valid tradeable security
+        quote_type = info.get('quoteType', '')
+        valid_quote_types = ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX', 'CRYPTOCURRENCY']
+
+        if quote_type not in valid_quote_types:
+            return {
+                "valid": False,
+                "symbol": original_symbol,
+                "error": f"Invalid security type: {quote_type or 'unknown'}"
+            }
+
+        # Verify historical data is available (critical for trading)
+        try:
+            hist = ticker.history(period="5d")
+            if hist.empty:
+                return {
+                    "valid": False,
+                    "symbol": original_symbol,
+                    "error": "No historical trading data available (required for technical analysis)"
+                }
+        except Exception:
+            return {
+                "valid": False,
+                "symbol": original_symbol,
+                "error": "Unable to retrieve historical trading data"
+            }
+
         # Extract company name if available
-        company_name = info.get('longName') or info.get('shortName') or symbol
+        company_name = info.get('longName') or info.get('shortName') or normalized_symbol
 
         return {
             "valid": True,
-            "symbol": symbol,
+            "symbol": normalized_symbol,  # Return normalized symbol for storage
+            "original_symbol": original_symbol,  # Also return what user entered
             "name": company_name,
-            "type": info.get('quoteType', 'EQUITY')
+            "type": quote_type,
+            "normalized": normalized_symbol != original_symbol  # Flag if we changed it
         }
 
     except Exception as e:
         # If yfinance fails, symbol is likely invalid
         return {
             "valid": False,
-            "symbol": symbol,
+            "symbol": original_symbol,
             "error": f"Validation failed: {str(e)}"
         }

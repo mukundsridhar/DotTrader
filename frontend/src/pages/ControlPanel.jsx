@@ -89,11 +89,6 @@ function ControlPanel() {
       return
     }
 
-    if (symbolsList.includes(trimmed)) {
-      setValidationError('Symbol already added')
-      return
-    }
-
     // Allow letters, numbers, dots, dashes, underscores (e.g., BRK.B, BF-A)
     if (!/^[A-Z0-9.\-_]{1,10}$/.test(trimmed)) {
       setValidationError('Invalid format (max 10 chars: letters, numbers, . - _ allowed)')
@@ -114,11 +109,27 @@ function ControlPanel() {
         return
       }
 
+      // Use the normalized symbol returned by the API (e.g., BRK.B -> BRK-B)
+      const symbolToAdd = result.symbol
+
+      // Check if normalized symbol already exists
+      if (symbolsList.includes(symbolToAdd)) {
+        setValidationError('Symbol already added')
+        setIsValidating(false)
+        return
+      }
+
       // Symbol is valid, add it to the list
-      setSymbolsList([...symbolsList, trimmed])
+      setSymbolsList([...symbolsList, symbolToAdd])
       setSymbolInput('')
       setValidationError('')
       setIsValidating(false)
+
+      // Show info message if symbol was normalized (e.g., BRK.B -> BRK-B)
+      if (result.normalized) {
+        // You could show a toast or info message here
+        console.log(`Symbol normalized: ${result.original_symbol} -> ${result.symbol}`)
+      }
 
     } catch (error) {
       setValidationError('Failed to validate symbol. Please try again.')
