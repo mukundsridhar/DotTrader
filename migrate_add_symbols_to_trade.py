@@ -51,7 +51,7 @@ def migrate():
         # Add the column
         cursor.execute("""
             ALTER TABLE global_configs
-            ADD COLUMN symbols_to_trade VARCHAR DEFAULT '["AAPL","MSFT","GOOGL"]' NOT NULL
+            ADD COLUMN symbols_to_trade VARCHAR DEFAULT '[]' NOT NULL
         """)
 
         conn.commit()
@@ -60,7 +60,7 @@ def migrate():
         if check_column_exists(cursor, "global_configs", "symbols_to_trade"):
             print("✅ Migration successful!")
             print("   Column 'symbols_to_trade' has been added to global_configs table")
-            print("   Default symbols: AAPL, MSFT, GOOGL")
+            print("   Default: Empty list (no symbols)")
         else:
             print("❌ Migration failed: Column was not added")
             sys.exit(1)

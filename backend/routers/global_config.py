@@ -103,7 +103,7 @@ async def get_global_config(db: AsyncSession = Depends(get_db)):
     try:
         symbols = json.loads(config.symbols_to_trade)
     except (json.JSONDecodeError, TypeError):
-        symbols = ["AAPL", "MSFT", "GOOGL"]  # Fallback to defaults
+        symbols = []  # Fallback to empty list
 
     return GlobalConfigResponse(
         id=config.id,
@@ -174,7 +174,7 @@ async def update_global_config(
     try:
         symbols = json.loads(config.symbols_to_trade)
     except (json.JSONDecodeError, TypeError):
-        symbols = ["AAPL", "MSFT", "GOOGL"]
+        symbols = []
 
     return GlobalConfigResponse(
         id=config.id,
@@ -210,7 +210,7 @@ async def get_symbols(db: AsyncSession = Depends(get_db)):
     try:
         symbols = json.loads(config.symbols_to_trade)
     except (json.JSONDecodeError, TypeError):
-        symbols = ["AAPL", "MSFT", "GOOGL"]
+        symbols = []
 
     return {"symbols": symbols}
 

@@ -14,7 +14,7 @@ This document tracks all database schema changes and provides migration instruct
 
 **Manual Migration**:
 ```bash
-sqlite3 dottrader.db "ALTER TABLE global_configs ADD COLUMN symbols_to_trade VARCHAR DEFAULT '[\"AAPL\",\"MSFT\",\"GOOGL\"]' NOT NULL;"
+sqlite3 dottrader.db "ALTER TABLE global_configs ADD COLUMN symbols_to_trade VARCHAR DEFAULT '[]' NOT NULL;"
 ```
 
 **Automatic Migration**:
