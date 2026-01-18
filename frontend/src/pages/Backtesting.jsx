@@ -448,6 +448,45 @@ function Backtesting() {
         </div>
       )}
 
+      {/* Estimated Pricing Warning */}
+      {backtestResult && backtestResult.pricing_info && backtestResult.pricing_info.used_estimated_pricing && (
+        <div className="badge-warning rounded-lg p-6 mb-6 border-2 border-warning/50 bg-warning/10">
+          <div className="flex">
+            <div className="flex-shrink-0">
+              <svg className="h-6 w-6 text-warning" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3 flex-1">
+              <h3 className="text-base font-bold text-gray-100">
+                Estimated Options Pricing Used
+              </h3>
+              <div className="mt-2 text-sm text-gray-300">
+                <p>
+                  <strong className="text-warning">{backtestResult.pricing_info.estimated_trades}</strong> trade price calculation{backtestResult.pricing_info.estimated_trades !== 1 ? 's' : ''} used
+                  Black-Scholes model estimates instead of real market data.
+                  {backtestResult.pricing_info.alpaca_trades > 0 && (
+                    <span> ({backtestResult.pricing_info.alpaca_trades} used real Alpaca market prices)</span>
+                  )}
+                </p>
+                <p className="mt-2 text-gray-400">
+                  Alpaca historical options data is only available from <strong>February 2024</strong> onwards.
+                  Estimated prices may differ from actual market prices.
+                </p>
+                {backtestResult.pricing_info.sample_estimated_dates && backtestResult.pricing_info.sample_estimated_dates.length > 0 && (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Sample dates with estimated pricing: {backtestResult.pricing_info.sample_estimated_dates.join(', ')}
+                  </p>
+                )}
+                <p className="mt-3 text-xs text-gray-400">
+                  To use real market prices, configure your Alpaca API credentials in Settings and backtest dates from Feb 2024 onwards.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* No Results Message */}
       {backtestMutation.isSuccess && !backtestResult && (
         <div className="badge-warning rounded-lg p-6 mb-6 border border-dark-border">
@@ -675,6 +714,7 @@ function Backtesting() {
                       <th className="table-header-cell">Cumulative</th>
                       <th className="table-header-cell">Total</th>
                       <th className="table-header-cell">P&L</th>
+                      <th className="table-header-cell">Price Source</th>
                     </tr>
                   </thead>
                   <tbody className="table-body divide-y divide-dark-border">
@@ -789,6 +829,17 @@ function Backtesting() {
                                 </div>
                               )}
                             </div>
+                          ) : (
+                            <span className="text-gray-500">-</span>
+                          )}
+                        </td>
+                        <td className="table-cell">
+                          {trade.pricing_source ? (
+                            <span className={`px-2 py-1 text-xs font-semibold rounded ${
+                              trade.pricing_source === 'alpaca' ? 'bg-success/20 text-success' : 'bg-warning/20 text-warning'
+                            }`}>
+                              {trade.pricing_source === 'alpaca' ? 'Market' : 'Est.'}
+                            </span>
                           ) : (
                             <span className="text-gray-500">-</span>
                           )}

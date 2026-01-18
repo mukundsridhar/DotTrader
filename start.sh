@@ -70,6 +70,10 @@ MAX_BID_ASK_SPREAD_PERCENT=5.0
 WEBULL_USERNAME=
 WEBULL_PASSWORD=
 WEBULL_DEVICE_ID=
+
+# Alpaca API Credentials (for historical options data)
+ALPACA_API_KEY=
+ALPACA_API_SECRET=
 ENABLE_EMAIL_NOTIFICATIONS=false
 ENABLE_SMS_NOTIFICATIONS=false
 DATABASE_URL=sqlite+aiosqlite:///./dottrader.db
@@ -91,12 +95,17 @@ if [ ! -d "$PROJECT_DIR/venv" ]; then
     echo -e "${YELLOW}Virtual environment not found. Creating...${NC}"
     $PYTHON_CMD -m venv "$PROJECT_DIR/venv"
     echo -e "${GREEN}Virtual environment created${NC}"
-    
+
     echo -e "${YELLOW}Installing Python dependencies...${NC}"
     source "$(get_venv_activate)"
     pip install --upgrade pip
     pip install -r "$PROJECT_DIR/requirements.txt"
     echo -e "${GREEN}Dependencies installed${NC}"
+else
+    # Ensure dependencies are up-to-date (handles new packages added to requirements.txt)
+    echo -e "${BLUE}Checking Python dependencies...${NC}"
+    source "$(get_venv_activate)"
+    pip install -q -r "$PROJECT_DIR/requirements.txt" 2>/dev/null || pip install -r "$PROJECT_DIR/requirements.txt"
 fi
 
 # Check if database exists

@@ -319,6 +319,11 @@ class BacktestEngine:
         # Track skipped buy signals due to insufficient capital
         skipped_buys = []
 
+        # Track pricing sources for Alpaca vs Black-Scholes
+        alpaca_pricing_count = 0
+        black_scholes_pricing_count = 0
+        black_scholes_dates_sample = []  # Keep sample of dates where BS was used
+
         # Note: We intentionally do NOT use hourly volatility for option pricing.
         # Hourly volatility with short windows produces unstable estimates that
         # can cause impossible scenarios (option gaining value when stock drops).
@@ -483,15 +488,32 @@ class BacktestEngine:
             # BUY signal = bullish = buy CALL options
             option_type = 'CALL' if signal == 'BUY' or position else None
 
-            # Calculate option price using Black-Scholes
+            # Calculate option price using Alpaca historical data with Black-Scholes fallback
+            pricing_source = 'black_scholes'
             if option_type:
-                option_price = self.options_pricer.get_option_price(
+                # Get expiry date for Alpaca lookup
+                current_expiry_date = position['expiry_date'] if position else expiry_date
+
+                option_price, pricing_source = self.options_pricer.get_option_price_with_fallback(
                     stock_price=current_price,
                     strike_price=strike_price,
                     days_to_expiration=days_to_expiry,
                     volatility=current_volatility,
-                    option_type=option_type
+                    option_type=option_type,
+                    underlying=symbol,
+                    expiry_date=current_expiry_date,
+                    as_of_date=current_date
                 )
+
+                # Track pricing source
+                if pricing_source == 'alpaca':
+                    alpaca_pricing_count += 1
+                else:
+                    black_scholes_pricing_count += 1
+                    # Keep sample of dates where Black-Scholes was used
+                    if len(black_scholes_dates_sample) < 5:
+                        date_str = current_date.isoformat() if hasattr(current_date, 'isoformat') else str(current_date)
+                        black_scholes_dates_sample.append(date_str[:10])  # Just date part
             else:
                 option_price = 0
 
@@ -553,7 +575,8 @@ class BacktestEngine:
                             'option_price': option_price,
                             'num_contracts': num_contracts,
                             'cost': cost,
-                            'volatility': current_volatility
+                            'volatility': current_volatility,
+                            'pricing_source': pricing_source
                         })
 
                         # Calculate average entry price
@@ -596,7 +619,8 @@ class BacktestEngine:
                             'implied_volatility': current_volatility,
                             'cumulative_contracts': position['num_contracts'],
                             'avg_entry_price': avg_entry_price,
-                            'entry_number': len(position['entries'])
+                            'entry_number': len(position['entries']),
+                            'pricing_source': pricing_source
                         })
                     else:
                         # Buy signal but insufficient capital to buy even 1 contract
@@ -819,7 +843,8 @@ class BacktestEngine:
                     'hourly_resolution': hourly_exit_price is not None,  # Flag to show if hourly resolution was used
                     # Scale-in details
                     'num_entries': len(position['entries']),
-                    'avg_entry_price': avg_entry_price
+                    'avg_entry_price': avg_entry_price,
+                    'pricing_source': pricing_source
                 })
 
                 position = None
@@ -859,13 +884,25 @@ class BacktestEngine:
             expiry_ts = position['expiry_date']
             final_days_to_expiry = max((expiry_ts - final_date_ts).days, 1)
 
-            final_option_price = self.options_pricer.get_option_price(
+            # Get final date for Alpaca lookup
+            final_date_for_alpaca = final_date_ts.to_pydatetime() if hasattr(final_date_ts, 'to_pydatetime') else final_date_ts
+
+            final_option_price, final_pricing_source = self.options_pricer.get_option_price_with_fallback(
                 stock_price=final_stock_price,
                 strike_price=position['strike_price'],
                 days_to_expiration=final_days_to_expiry,
                 volatility=final_volatility,
-                option_type=position['option_type']
+                option_type=position['option_type'],
+                underlying=symbol,
+                expiry_date=expiry_ts,
+                as_of_date=final_date_for_alpaca
             )
+
+            # Track final pricing source
+            if final_pricing_source == 'alpaca':
+                alpaca_pricing_count += 1
+            else:
+                black_scholes_pricing_count += 1
 
             proceeds = position['num_contracts'] * final_option_price * 100
             balance += proceeds
@@ -940,7 +977,8 @@ class BacktestEngine:
                 'implied_volatility': final_volatility,
                 # Scale-in details
                 'num_entries': len(position['entries']),
-                'avg_entry_price': avg_entry_price
+                'avg_entry_price': avg_entry_price,
+                'pricing_source': final_pricing_source
             })
         
         # Debug logging
@@ -955,12 +993,21 @@ class BacktestEngine:
                 example = skipped_buys[0]
                 logger.warning(f"Example: Option price ${example['option_price']:.2f} required ${example['required_for_one_contract']:.2f} for 1 contract, but only ${example['this_buy_value']:.2f} was available")
 
+        # Log pricing source summary
+        logger.info(f"Pricing sources: Alpaca={alpaca_pricing_count}, Black-Scholes={black_scholes_pricing_count}")
+
         return {
             'trades': trades,
             'equity_curve': equity_curve,
             'final_balance': balance,
             'skipped_buys_count': len(skipped_buys),
-            'skipped_buys_sample': skipped_buys[:3] if skipped_buys else []  # Return first 3 examples
+            'skipped_buys_sample': skipped_buys[:3] if skipped_buys else [],  # Return first 3 examples
+            'pricing_stats': {
+                'alpaca_count': alpaca_pricing_count,
+                'black_scholes_count': black_scholes_pricing_count,
+                'black_scholes_dates_sample': black_scholes_dates_sample,
+                'used_estimated_pricing': black_scholes_pricing_count > 0
+            }
         }
     
     def _calculate_metrics(

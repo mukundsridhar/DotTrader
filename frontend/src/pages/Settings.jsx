@@ -167,6 +167,61 @@ function Settings() {
           </div>
         </div>
 
+        {/* Alpaca Credentials */}
+        <div className="card shadow rounded-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-100 mb-4">Alpaca Credentials</h2>
+          <p className="text-sm text-gray-400 mb-4">
+            Connect to Alpaca Markets for real historical options pricing data.
+            Get your API keys from{' '}
+            <a
+              href="https://alpaca.markets"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:text-primary-hover underline"
+            >
+              alpaca.markets
+            </a>
+            . Options data is available from February 2024 onwards.
+          </p>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                API Key
+              </label>
+              <input
+                type="text"
+                value={getValue('ALPACA_API_KEY')}
+                onChange={(e) => handleChange('ALPACA_API_KEY', e.target.value)}
+                className="input mt-1 block w-full"
+                placeholder="PK..."
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                API Secret
+              </label>
+              <input
+                type="password"
+                value={getValue('ALPACA_API_SECRET')}
+                onChange={(e) => handleChange('ALPACA_API_SECRET', e.target.value)}
+                className="input mt-1 block w-full"
+                placeholder="Enter secret or leave masked to keep existing"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 p-3 bg-dark-elevated rounded border border-dark-border">
+            <p className="text-xs text-gray-400">
+              <strong className="text-gray-300">Without Alpaca credentials:</strong> Backtesting uses Black-Scholes theoretical pricing (may differ from actual market prices).
+            </p>
+            <p className="text-xs text-gray-400 mt-1">
+              <strong className="text-gray-300">With Alpaca credentials:</strong> Backtesting uses real historical options prices where available (Feb 2024+).
+            </p>
+          </div>
+        </div>
+
         {/* Risk Management */}
         <div className="card shadow rounded-lg p-6">
           <h2 className="text-xl font-semibold text-gray-100 mb-4">Risk Management</h2>

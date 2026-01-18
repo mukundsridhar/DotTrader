@@ -90,6 +90,15 @@ async def run_backtest(request: BacktestRequest, db: AsyncSession = Depends(get_
             detail="Backtest completed but generated no results. Check if historical data is available for the selected date range and symbol."
         )
     
+    # Add pricing_info from the backtest results
+    pricing_stats = results.get('pricing_stats', {})
+    results['pricing_info'] = {
+        'used_estimated_pricing': pricing_stats.get('used_estimated_pricing', False),
+        'alpaca_trades': pricing_stats.get('alpaca_count', 0),
+        'estimated_trades': pricing_stats.get('black_scholes_count', 0),
+        'sample_estimated_dates': pricing_stats.get('black_scholes_dates_sample', [])
+    }
+
     return results
 
 

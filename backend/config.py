@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # Market Data API Keys
     alpha_vantage_api_key: Optional[str] = Field(default=None, alias="ALPHA_VANTAGE_API_KEY")
     polygon_api_key: Optional[str] = Field(default=None, alias="POLYGON_API_KEY")
+
+    # Alpaca Credentials (for historical options data)
+    alpaca_api_key: Optional[str] = Field(default=None, alias="ALPACA_API_KEY")
+    alpaca_api_secret: Optional[str] = Field(default=None, alias="ALPACA_API_SECRET")
     
     # Risk Management
     max_positions: int = Field(default=5, alias="MAX_POSITIONS")
