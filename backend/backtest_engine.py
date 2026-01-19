@@ -478,7 +478,8 @@ class BacktestEngine:
                         'expiry_date': expiry_str,
                         'implied_volatility': current_volatility,
                         'num_entries': len(position['entries']),
-                        'avg_entry_price': avg_entry_price
+                        'avg_entry_price': avg_entry_price,
+                        'pricing_source': 'intrinsic'  # Expired options use intrinsic value
                     })
 
                     position = None
@@ -657,6 +658,7 @@ class BacktestEngine:
             hourly_exit_date = None
             hourly_exit_stock_price = None
             hourly_days_to_expiry = None
+            hourly_exit_pricing_source = None  # Track actual pricing source for exits
 
             if position is not None:
                 cost = position['total_cost']
@@ -672,8 +674,21 @@ class BacktestEngine:
                     if isinstance(curr_daily_date, pd.Timestamp):
                         curr_daily_date = curr_daily_date.tz_localize(None) if curr_daily_date.tz else curr_daily_date
 
-                    # Find hourly bars between these two daily bars
-                    hourly_mask = (hourly_df.index > prev_daily_date) & (hourly_df.index <= curr_daily_date)
+                    # IMPORTANT: Only look at hourly bars AFTER the position's entry date
+                    # This prevents the bug where exit timestamps appear before entry dates
+                    position_entry_date = position['first_entry_date']
+                    if isinstance(position_entry_date, pd.Timestamp):
+                        position_entry_ts = position_entry_date.tz_localize(None) if position_entry_date.tz else position_entry_date
+                    else:
+                        position_entry_ts = pd.Timestamp(position_entry_date)
+                        if position_entry_ts.tz is not None:
+                            position_entry_ts = position_entry_ts.tz_localize(None)
+
+                    # Find hourly bars between previous daily bar and current daily bar,
+                    # but ensure we don't look at bars before the position entry
+                    # Use the later of (prev_daily_date, position_entry_date) as the start
+                    start_date_for_hourly = max(prev_daily_date, position_entry_ts)
+                    hourly_mask = (hourly_df.index > start_date_for_hourly) & (hourly_df.index <= curr_daily_date)
                     hourly_bars = hourly_df[hourly_mask]
 
                     # Check each hourly bar for exit triggers
@@ -710,21 +725,66 @@ class BacktestEngine:
                         # Check take-profit trigger
                         if hourly_pnl_pct >= take_profit_pct:
                             take_profit_triggered = True
-                            hourly_exit_price = hourly_option_price
                             hourly_exit_date = hourly_date_val
                             hourly_exit_stock_price = hourly_stock_price
                             hourly_days_to_expiry = hourly_dte
-                            logger.info(f"HOURLY TAKE-PROFIT TRIGGERED at {hourly_date_val}: P&L {hourly_pnl_pct:.1f}% >= +{take_profit_pct:.0f}% threshold (stock ${hourly_stock_price:.2f})")
+
+                            # IMPORTANT: Use Alpaca daily close for the exit price, not Black-Scholes
+                            # This ensures consistent pricing between entry (Alpaca) and exit (Alpaca)
+                            exit_date_for_alpaca = hourly_ts.to_pydatetime() if hasattr(hourly_ts, 'to_pydatetime') else hourly_ts
+                            alpaca_exit_price, alpaca_exit_source = self.options_pricer.get_option_price_with_fallback(
+                                stock_price=hourly_stock_price,
+                                strike_price=position['strike_price'],
+                                days_to_expiration=hourly_dte,
+                                volatility=hourly_vol,
+                                option_type=position['option_type'],
+                                underlying=symbol,
+                                expiry_date=position['expiry_date'],
+                                as_of_date=exit_date_for_alpaca
+                            )
+                            hourly_exit_price = alpaca_exit_price
+                            hourly_exit_pricing_source = alpaca_exit_source
+
+                            # Recalculate actual P&L with Alpaca price
+                            actual_exit_value = position['num_contracts'] * hourly_exit_price * 100
+                            actual_pnl_pct = ((actual_exit_value - cost) / cost) * 100 if cost > 0 else 0
+
+                            logger.info(f"HOURLY TAKE-PROFIT TRIGGERED at {hourly_date_val}: "
+                                       f"BS P&L {hourly_pnl_pct:.1f}% >= +{take_profit_pct:.0f}% threshold, "
+                                       f"Exit price ${hourly_exit_price:.2f} ({alpaca_exit_source}), "
+                                       f"Actual P&L {actual_pnl_pct:.1f}%")
                             break
 
                         # Check stop-loss trigger
                         if stop_loss_pct > 0 and hourly_pnl_pct <= -stop_loss_pct:
                             stop_loss_triggered = True
-                            hourly_exit_price = hourly_option_price
                             hourly_exit_date = hourly_date_val
                             hourly_exit_stock_price = hourly_stock_price
                             hourly_days_to_expiry = hourly_dte
-                            logger.info(f"HOURLY STOP-LOSS TRIGGERED at {hourly_date_val}: P&L {hourly_pnl_pct:.1f}% <= -{stop_loss_pct:.0f}% threshold (stock ${hourly_stock_price:.2f})")
+
+                            # IMPORTANT: Use Alpaca daily close for the exit price
+                            exit_date_for_alpaca = hourly_ts.to_pydatetime() if hasattr(hourly_ts, 'to_pydatetime') else hourly_ts
+                            alpaca_exit_price, alpaca_exit_source = self.options_pricer.get_option_price_with_fallback(
+                                stock_price=hourly_stock_price,
+                                strike_price=position['strike_price'],
+                                days_to_expiration=hourly_dte,
+                                volatility=hourly_vol,
+                                option_type=position['option_type'],
+                                underlying=symbol,
+                                expiry_date=position['expiry_date'],
+                                as_of_date=exit_date_for_alpaca
+                            )
+                            hourly_exit_price = alpaca_exit_price
+                            hourly_exit_pricing_source = alpaca_exit_source
+
+                            # Recalculate actual P&L with Alpaca price
+                            actual_exit_value = position['num_contracts'] * hourly_exit_price * 100
+                            actual_pnl_pct = ((actual_exit_value - cost) / cost) * 100 if cost > 0 else 0
+
+                            logger.info(f"HOURLY STOP-LOSS TRIGGERED at {hourly_date_val}: "
+                                       f"BS P&L {hourly_pnl_pct:.1f}% <= -{stop_loss_pct:.0f}% threshold, "
+                                       f"Exit price ${hourly_exit_price:.2f} ({alpaca_exit_source}), "
+                                       f"Actual P&L {actual_pnl_pct:.1f}%")
                             break
 
                 # If no hourly exit triggered, check at daily resolution (fallback)
@@ -844,7 +904,8 @@ class BacktestEngine:
                     # Scale-in details
                     'num_entries': len(position['entries']),
                     'avg_entry_price': avg_entry_price,
-                    'pricing_source': pricing_source
+                    # Use the actual exit pricing source (hourly_exit_pricing_source for hourly exits, pricing_source for daily)
+                    'pricing_source': hourly_exit_pricing_source if hourly_exit_pricing_source else pricing_source
                 })
 
                 position = None
